@@ -253,18 +253,29 @@ function construireCible() {
     return tr;
   }));
 }
+// Ce qu'un FR ou un IV mensuel modifié changerait. Pour l'instant (demande du 01/12/2026), on ne le calcule
+// pas : ces montants passent seulement en jaune, pour dire qu'ils bougeraient. Le calcul viendra après.
+const TOUCHES = {fr_mensuel: ['fr_mensuel', 'fr_annuel', 'reference', 'net_global'],
+                 iv_mensuel: ['iv_mensuel', 'iv_annuel', 'reference', 'net_global']};
 // Recalcule les montants de la situation cible à partir du salaire brut de la cible (le salaire prédit si le
-// profil est modifié, sinon le salaire actuel) et du FR / IV mensuels tapés dans la situation cible. Le
-// serveur fait un calcul banal pour l'instant (voir calcul_simple dans engine.py). Pour un salarié, les lignes
-// qui changent par rapport à la situation actuelle passent en jaune, avec l'écart écrit devant. Pour un
-// nouveau collaborateur, il n'y a pas de situation actuelle : les montants s'écrivent, sans écart.
+// profil est modifié, sinon le salaire actuel). Le serveur fait un calcul banal pour l'instant (voir
+// calcul_simple dans engine.py). Le FR et l'IV tapés n'entrent PAS dans le calcul : les montants gardent le FR
+// et l'IV du fichier (rien pour un nouveau collaborateur), et ceux qu'ils toucheraient passent en jaune.
+// Pour un salarié, une ligne que le salaire brut fait changer passe aussi en jaune, avec l'écart écrit devant.
 async function majCible() {
   const predite = predit && predit.predicted != null ? predit.predicted : null;
   if (!salarie && predite == null) return;
   const numero = ++revisionCible, brut = predite != null ? predite : salarie.salary;
+  // Le FR et l'IV de départ : ceux du fichier pour un salarié, rien pour un nouveau collaborateur.
+  const depart = cle => salarie && salarie[cle === 'fr_mensuel' ? 'fr_renseigne' : 'iv_renseigne'] ? salarie.actuelle[cle] : null;
+  // Les montants que le FR ou l'IV tapé toucherait : ceux de la case dont la valeur a changé.
+  const touches = new Set(Object.keys(TOUCHES).filter(cle => {
+    const tape = cellules[cle].entree.value;
+    return tape === '' ? depart(cle) != null : Number(tape) !== depart(cle);
+  }).flatMap(cle => TOUCHES[cle]));
   $('cible-note').hidden = true;
   try {
-    cibleSim = await demander('/api/simuler', {brut, fr_mensuel: cellules.fr_mensuel.entree.value, iv_mensuel: cellules.iv_mensuel.entree.value});
+    cibleSim = await demander('/api/simuler', {brut, fr_mensuel: depart('fr_mensuel'), iv_mensuel: depart('iv_mensuel')});
   } catch (error) {
     if (numero === revisionCible) { $('cible-note').textContent = error.message; $('cible-note').hidden = false; }
     return;
@@ -272,14 +283,18 @@ async function majCible() {
   if (numero !== revisionCible) return;
   const actuelle = salarie ? salarie.actuelle : null;
   for (const [cle] of LIGNES) {
-    const c = cellules[cle], change = !!actuelle && cibleSim[cle] !== actuelle[cle], ecart = actuelle ? cibleSim[cle] - actuelle[cle] : 0;
+    const c = cellules[cle], ecart = actuelle ? cibleSim[cle] - actuelle[cle] : 0;
+    // change : le salaire brut fait bouger ce montant (calculé) ; touche : le FR ou l'IV tapé le ferait bouger
+    // (pas calculé, seulement signalé en jaune).
+    const change = !!actuelle && !c.entree && cibleSim[cle] !== actuelle[cle], touche = touches.has(cle);
     // Les cases FR et IV gardent ce qui est tapé (une case vide reste vide) ; les autres lignes s'écrivent.
-    if (!c.entree) c.montant.textContent = c.format ? c.format(cibleSim[cle]) : madU(cibleSim[cle]);
-    c.tr.classList.toggle('changed', change);
-    // L'écart se lit en pourcentage de la valeur actuelle. Si elle vaut 0, un pourcentage n'a pas de sens :
-    // l'écart s'écrit alors en MAD. Sous les cases FR et IV : la valeur actuelle.
-    c.delta.textContent = !change ? '' : c.entree ? `Actuel : ${madU(actuelle[cle])}`
-      : actuelle[cle] ? `${signe(ecart / actuelle[cle] * 100)} %` : `${signeMad(ecart)} MAD`;
+    // Nouveau collaborateur : l'annuel n'est pas écrit sous la carte, puisque le FR et l'IV ne sont pas calculés.
+    if (!c.entree) c.montant.textContent = c.format ? (salarie ? c.format(cibleSim[cle]) : '') : madU(cibleSim[cle]);
+    c.tr.classList.toggle('changed', change || touche);
+    // L'écart (dû au salaire brut) se lit en pourcentage de la valeur actuelle ; si elle vaut 0, en MAD. Devant
+    // une case FR ou IV modifiée : la valeur actuelle.
+    c.delta.textContent = c.entree ? (touche && actuelle ? `Actuel : ${depart(cle) == null ? 'non renseigné' : madU(depart(cle))}` : '')
+      : !change ? '' : actuelle[cle] ? `${signe(ecart / actuelle[cle] * 100)} %` : `${signeMad(ecart)} MAD`;
   }
 }
 
