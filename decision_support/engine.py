@@ -136,7 +136,7 @@ def _note(valeur, libelles):
 def preparer_fichier_employes(table):
     """Le fichier des salariés, prêt pour la page (demande du 01/12/2026) :
     - le nom et le prénom : deux colonnes « Nom » et « Prenom », ajoutées vides si le fichier ne les a pas ;
-    - la compétence N-1 : un nombre de 1 à 5 (Exceptionnel = 5 ... Très insuffisant = 1) ;
+    - la compétence N-1 : un nombre entier de 1 à 5 (Exceptionnel = 5 ... Très insuffisant = 1), arrondi si le fichier a une note à virgule ;
     - la performance N-1 : un des cinq libellés de ORDRE_PERFORMANCE (« Très au-delà » = 5 ... « Très en
       dessous » = 1) ; une note non définie vaut 3 : « A l'objectif » pour la performance ;
     - FR_Mensuel et IV_Mensuel : les deux montants payés chaque mois, en MAD. Une case vide reste vide
@@ -151,7 +151,9 @@ def preparer_fichier_employes(table):
     for colonne in COLONNES_MENSUELLES:
         table[colonne] = pd.to_numeric(table[colonne], errors="coerce") if colonne in table else np.nan
     if "Competence_N1" in table:
-        table["Competence_N1"] = table.Competence_N1.map(lambda v: _note(v, COMPETENCES)).astype(float)
+        # Arrondie à l'entier (3,07 devient 3, 3,5 devient 4) : la note de compétence est une des cinq du tableau,
+        # pas un nombre à virgule.
+        table["Competence_N1"] = table.Competence_N1.map(lambda v: math.floor(_note(v, COMPETENCES) + 0.5)).astype(float)
     if "Performance_N1" in table:
         table["Performance_N1"] = table.Performance_N1.map(
             lambda v: ORDRE_PERFORMANCE[round(_note(v, PERFORMANCES)) - 1])
