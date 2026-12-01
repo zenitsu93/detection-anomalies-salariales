@@ -56,7 +56,7 @@ echo Détection des anomalies...
 ".venv\Scripts\python.exe" detection\detect_salary_anomalies.py || goto :erreur_detection
 
 rem 4. Le programme de l'interface (decision_support\app.py). Il fait tourner l'aide à la décision, et il
-rem    sert aussi l'écran d'accueil, l'exploration et le tableau de bord à l'adresse http://127.0.0.1:8765 :
+rem    sert aussi l'écran d'accueil, l'exploration et le tableau de bord à l'adresse http://127.0.0.1:8791 :
 rem    c'est ce qui permet au bouton « Refaire la détection » du tableau de bord de marcher.
 rem    --ouvrir accueil.html : dès que le programme est prêt, il ouvre l'écran d'accueil dans le navigateur.
 rem    Fermer cette fenêtre (ou Ctrl+C dedans) arrête l'interface : les pages ouvertes ne répondent plus.
