@@ -48,6 +48,9 @@ UNIT = "MAD / an"
 # note du milieu : demande du 01/12/2026. Avant, la performance inconnue restait vide (voir
 # VIDE_ACCEPTE dans anomaly_signal_regression.py) ; elle ne l'est plus, puisqu'elle devient 3.
 NOTE_PAR_DEFAUT = 3
+# Les cinq libellés de la compétence N-1, de la note 1 à la note 5 : la page les propose dans une liste, comme
+# pour la performance, et le modèle reçoit la note.
+LIBELLES_COMPETENCE = ["Très insuffisant", "Proche des attentes", "Conforme aux attentes", "Supérieur aux attentes", "Exceptionnel"]
 COMPETENCES = {"tres insuffisant": 1, "proche des attentes": 2, "conforme aux attentes": 3,
                "superieur aux attentes": 4, "exceptionnel": 5, "non precise": 0}
 # Les mêmes libellés que ORDRE_PERFORMANCE, avec leur note : « Très en dessous » = 1 ... « Très au-delà » = 5.
@@ -260,7 +263,10 @@ class DecisionEngine:
             column = SAISIE.get(column, column)
             values = base[column].dropna()
             field = {"name": column, "label": LABELS.get(column, column)}
-            if column == "Niveau_Etude_Max" or not pd.api.types.is_numeric_dtype(values):
+            if column == "Competence_N1":
+                # Une liste de libellés (« Conforme aux attentes »...) et non un nombre : le modèle reçoit la note.
+                field.update(kind="choice", options={libelle: float(note) for note, libelle in enumerate(LIBELLES_COMPETENCE, 1)})
+            elif column == "Niveau_Etude_Max" or not pd.api.types.is_numeric_dtype(values):
                 uniques = list(dict.fromkeys(values.tolist()))
                 if column == "Niveau_Etude_Max":
                     rangs = dict(zip(uniques, rang_etude(pd.Series(uniques, dtype=object))))
@@ -475,7 +481,11 @@ class DecisionEngine:
             valeur = ligne.get(field["name"])
             if field["kind"] == "choice":
                 # Une case vide du fichier se choisit par « Inconnu », comme dans le formulaire.
-                profil[field["name"]] = "Inconnu" if pd.isna(valeur) else key(valeur)
+                if field["name"] == "Competence_N1":
+                    # La note du fichier (1 à 5, déjà préparée) s'écrit avec son libellé.
+                    profil[field["name"]] = LIBELLES_COMPETENCE[int(valeur) - 1]
+                else:
+                    profil[field["name"]] = "Inconnu" if pd.isna(valeur) else key(valeur)
             else:
                 valeur = nombre(valeur)
                 # Pourquoi borner : l'arrondi à 2 chiffres peut faire dépasser d'un cheveu le plus grand

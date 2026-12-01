@@ -71,6 +71,12 @@
           <label class="field" for="niveau"><span class="field-name">Niveau</span><select id="niveau" name="niveau" required disabled><option value="">Choisir le métier</option></select><span class="was"></span></label>
           <label class="field" for="seniority"><span class="field-name">Ancienneté (ans)</span><input id="seniority" name="seniority" type="number" min="0" step="0.1" placeholder="Ex. 6" required><span class="was"></span></label>
         </div>
+        <!-- Le FR et l'IV mensuels du salarié, modifiables comme les autres cases : les changer construit la
+             situation cible (les autres montants se recalculent). Cachés pour un nouveau collaborateur. -->
+        <div class="profile mensuels" id="mensuels">
+          <label class="field" for="fr-mensuel"><span class="field-name">FR mensuel (MAD)</span><input id="fr-mensuel" name="fr_mensuel" type="number" min="0" step="1" placeholder="Non renseigné"><span class="was"></span></label>
+          <label class="field" for="iv-mensuel"><span class="field-name">IV mensuel (MAD)</span><input id="iv-mensuel" name="iv_mensuel" type="number" min="0" step="1" placeholder="Non renseigné"><span class="was"></span></label>
+        </div>
         <!-- Le pied du profil n'apparaît que si des cases sont modifiées : il dit combien, et permet de revenir
              au vrai profil. -->
         <div class="profile-foot" id="profile-foot" hidden>
@@ -96,9 +102,9 @@
             <table class="lignes" id="actuelle-lignes"></table>
             <p class="predicted-note" id="actuelle-note"></p>
           </div>
-          <!-- La situation cible : le profil modifié (le salaire prédit pour ce profil) et, en dessous, les
-               montants avec le FR et l'IV mensuels modifiables. Pour un nouveau collaborateur, ce bloc porte
-               seul le salaire prédit. -->
+          <!-- La situation cible : elle n'apparaît qu'une fois une case modifiée. Profil modifié : le salaire
+               prédit pour ce profil. Dessous, les montants recalculés avec le FR et l'IV mensuels tapés. Pour
+               un nouveau collaborateur, ce bloc porte seul le salaire prédit. -->
           <div id="verdict" class="verdict">
             <h3 class="situation" id="cible-title" hidden>Situation cible</h3>
             <p class="verdict-profile" id="result-profile"></p>
@@ -109,7 +115,6 @@
               <p class="flag" id="flag" role="status" hidden></p>
               <p class="predicted-note" id="predicted-note"></p>
             </div>
-            <p class="cible-vide" id="cible-vide" hidden>Profil inchangé : le salaire brut reste le salaire actuel. Modifier une case du profil, plus haut, pour obtenir un salaire prédit.</p>
             <table class="lignes" id="cible-lignes" hidden></table>
             <p class="predicted-note" id="cible-note" hidden></p>
           </div>
