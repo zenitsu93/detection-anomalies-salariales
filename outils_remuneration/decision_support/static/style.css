@@ -56,11 +56,25 @@ h1 { font-size: 22px; font-weight: 600; }
 .panel-head span { font-size: 12px; color: var(--faint); }
 .panel-body { padding: 16px; margin: 0; }
 
-/* ---------- La recherche par matricule ---------- */
-/* Une ligne : la case, « Chercher », puis « Partir d'un profil vide » pour simuler sans salarié. */
-.lookup { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; padding: 16px; }
-.lookup .field { margin: 0; width: 220px; }
-.lookup .or { color: var(--faint); font-size: 13px; padding-bottom: 8px; }
+/* ---------- Le choix : salarié existant ou nouveau collaborateur ---------- */
+/* Deux boutons côte à côte, le choisi est plein. Dessous, la recherche d'un salarié (matricule, nom ou
+   prénom) avec ses propositions qui s'ouvrent pendant la frappe. */
+.mode { display: flex; gap: 0; padding: 16px 16px 0; }
+.mode-btn { background: var(--panel); color: var(--brand-dark); border: 1px solid #c4c9cf; border-radius: 0; }
+.mode-btn:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.mode-btn:last-child { border-radius: 0 var(--radius) var(--radius) 0; margin-left: -1px; }
+.mode-btn:hover { background: var(--panel-head); }
+.mode-btn[aria-pressed="true"] { background: var(--brand-dark); color: #fff; border-color: var(--brand-dark); }
+.lookup { padding: 16px; }
+.lookup .field { margin: 0; }
+.search { position: relative; max-width: 460px; }
+.suggestions { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 4px 0; list-style: none; background: var(--panel); border: 1px solid #c4c9cf; border-radius: var(--radius); box-shadow: 0 6px 18px rgba(31, 35, 40, .14); }
+.suggestions li { display: grid; grid-template-columns: 92px minmax(0, 1fr); column-gap: 10px; padding: 6px 12px; cursor: pointer; }
+.suggestions li.actif, .suggestions li:hover { background: var(--brand-soft); }
+.prop-nom { font-weight: 600; }
+.prop-nom.vide { font-weight: 400; color: var(--faint); font-style: italic; }
+.prop-detail { grid-column: 2; font-size: 12px; color: var(--muted); }
+.lookup-new { margin: 16px; color: var(--muted); }
 .lookup-error { margin: 0 16px 16px; }
 
 /* ---------- Ce salarié aujourd'hui ---------- */
@@ -148,10 +162,20 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 /* Pendant qu'on tape dans une case, le résultat affiché est encore celui d'avant : il pâlit. */
 .stale { opacity: .45; }
 .ruler-card { padding: 16px 20px; }
-.compare { margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line-soft); font-size: 13px; }
-.compare div { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }
-.compare dt { color: var(--muted); }
-.compare dd { margin: 0; font-weight: 600; white-space: nowrap; }
+/* Les montants d'une situation : une ligne par montant. Dans la situation cible, une ligne qui change par
+   rapport à l'actuelle passe en jaune, avec son écart écrit dessous. Les cases FR et IV se modifient. */
+.lignes { width: 100%; margin-top: 14px; border-collapse: collapse; font-size: 13px; }
+.lignes th { padding: 6px 0; text-align: left; font-weight: 400; color: var(--muted); border-top: 1px solid var(--line-soft); }
+.lignes td { padding: 6px 0; text-align: right; font-weight: 600; border-top: 1px solid var(--line-soft); }
+.lignes tr.changed th, .lignes tr.changed td { background: var(--brand-soft); }
+.lignes tr.changed th { padding-left: 8px; }
+.lignes tr.changed td { padding-right: 8px; }
+.lignes td input { width: 130px; height: 30px; padding: 0 8px; text-align: right; font: 600 13px var(--font); border: 1px solid #c4c9cf; border-radius: var(--radius); }
+.lignes td input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand-soft); }
+.delta { display: block; min-height: 16px; font-size: 11px; font-weight: 400; color: var(--warn); }
+.delta:empty { display: none; }
+/* L'étiquette « Prédiction inférieure au salaire actuel ». */
+.flag { display: inline-block; margin: 6px 0 0; padding: 3px 10px; border: 1px solid #f3c7c3; border-radius: 12px; background: var(--error-soft); color: var(--error); font-size: 12px; font-weight: 600; }
 .verdict { padding: 16px 20px; border-left: 4px solid var(--ok); border-right: 1px solid var(--line-soft); }
 .verdict.insufficient { border-left-color: var(--faint); }
 .verdict-profile { margin: 0 0 12px; color: var(--muted); font-size: 13px; }

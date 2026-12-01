@@ -2,15 +2,22 @@
 const $ = id => document.getElementById(id);
 const form = $('profile-form');
 let meta, revision = 0, controller = null;
-// La vue par salarié (depuis le 23/11/2026). Tant qu'aucun matricule n'est cherché, les trois restent
-// vides et la page marche comme avant : un profil saisi à la main, un salaire prédit.
-// - salarie : ce que le serveur sait du salarié trouvé (profil, salaire réel, détection) ;
+// Deux façons d'utiliser la page (depuis le 01/12/2026), choisies en haut :
+// - « salarie » : un salarié qu'on connaît. Sa situation actuelle est celle du fichier (aucune prédiction :
+//   son salaire est connu). On construit sa situation cible en modifiant des cases de son profil (le modèle
+//   prédit alors le salaire de ce nouveau profil) et son FR / IV mensuel (les montants se recalculent) ;
+// - « nouveau » : un nouveau collaborateur. On remplit un profil, le modèle prédit son salaire.
+let mode = 'salarie';
+// Ce que la page garde du salarié cherché :
+// - salarie : ce que le serveur sait de lui (profil, salaire en MAD, situation actuelle, détection) ;
 // - vrai : son vrai profil, case par case, pour repérer les cases modifiées ;
-// - preditVrai : le salaire prédit pour ce vrai profil. C'est la « situation actuelle » : elle est gardée
-//   pour rester affichée à côté de la « situation cible », le profil une fois les cases modifiées.
-let salarie = null, vrai = null, preditVrai = null;
+// - predit : le salaire prédit pour son profil modifié (vide tant qu'aucune case n'est modifiée).
+let salarie = null, vrai = null, predit = null;
 const fmt = value => value == null ? 'Indisponible' : new Intl.NumberFormat('fr-FR', {maximumFractionDigits: 2}).format(value);
-// Un écart s'écrit avec son signe : « +20,7 » ou « −62,77 ».
+// Un salaire s'écrit en MAD entiers, sans virgule : « 128 730 ».
+const mad = value => value == null ? 'Indisponible' : new Intl.NumberFormat('fr-FR', {maximumFractionDigits: 0}).format(value);
+// Un écart s'écrit avec son signe : « +20 700 » ou « −62 770 ».
+const signeMad = value => (value > 0 ? '+' : value < 0 ? '−' : '') + mad(Math.abs(value));
 const signe = value => (value > 0 ? '+' : value < 0 ? '−' : '') + fmt(Math.abs(value));
 const node = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
 // Les cases du profil : tout ce qui porte un nom dans le formulaire.
@@ -72,8 +79,7 @@ function marquer() {
   $('restore').hidden = $('profile-foot').hidden = !nombre;
   $('changed-note').textContent = !nombre ? ''
     : `${nombre} ${nombre > 1 ? 'cases modifiées' : 'case modifiée'}, en jaune : c’est la situation cible. La valeur actuelle reste écrite dessous.`;
-  // Avec un salarié cherché, le titre du profil dit à quoi sert de modifier une case.
-  $('profile-hint').textContent = vrai ? 'Modifier une case pour construire la situation cible : le salaire prédit se refait dès qu’elle est validée'
+  $('profile-hint').textContent = vrai ? 'Modifier une case pour construire la situation cible : le salaire prédit pour ce profil se calcule dès qu’elle est validée'
     : 'Le salaire prédit se refait dès qu’une case est validée';
   return nombre;
 }
@@ -91,9 +97,8 @@ function remplir(profil) {
   }
 }
 // Dès qu'on touche une case : les cases modifiées sont remarquées, et le résultat affiché, qui est
-// encore celui d'avant, pâlit. Le calcul repart quand la case est validée (événement change), si tout
-// le profil est rempli. Pourquoi pas à chaque touche : « 12 » passerait par « 1 », une ancienneté
-// qu'on n'a pas voulue.
+// encore celui d'avant, pâlit. Le calcul repart quand la case est validée (événement change).
+// Pourquoi pas à chaque touche : « 12 » passerait par « 1 », une ancienneté qu'on n'a pas voulue.
 form.addEventListener('input', () => {
   marquer();
   $('form-error').hidden = true;
@@ -101,122 +106,174 @@ form.addEventListener('input', () => {
 });
 form.addEventListener('change', event => {
   if (event.target === $('job')) { updateNiveaux(); marquer(); }
-  if (form.checkValidity()) calculer(); else resetResult();
+  calculer();
 });
 const at = (el, name, value) => { el.style.setProperty(name, value + '%'); return el; };
-// La figure : une seule ligne. La grille du poste (du Min au Max), et dessus le salaire prédit avec
-// la fourchette où tombent 9 salariés sur 10 qui ont ce profil. Pourquoi une seule ligne : avec une ligne par
-// repère (grille, marché, collègues, proposition), la figure portait une dizaine de montants.
-// Avec un salarié, deux repères de plus : un trait pour son salaire réel et, si des cases sont
-// modifiées, un rond vide pour le salaire prédit de son vrai profil.
+// La figure : une seule ligne. La grille du poste (du Min au Max) et, dessus, le salaire prédit avec la
+// fourchette où tombent 9 salariés sur 10 qui ont ce profil. Pour un salarié : un trait pour son salaire
+// actuel. Sans salaire prédit (profil non modifié), il n'y a que la grille et ce trait.
 // Pourquoi style.setProperty : la CSP interdit les attributs style, pas le CSSOM.
-function renderRuler(band, r, reel, avant) {
+function renderRuler(band, r, reel) {
   const ruler = $('ruler'); ruler.replaceChildren();
   $('ruler-card').hidden = !band;
   if (!band) return;
-  const values = [band.Min, band.Max, r.low, r.high, reel, avant].filter(v => v != null);
+  const values = [band.Min, band.Max, r.low, r.high, reel].filter(v => v != null);
   let lo = Math.min(...values), hi = Math.max(...values);
   // Un peu de marge de chaque côté, pour que la grille ne colle pas aux bords.
   const pad = (hi - lo) * .04 || 1;
   lo -= pad; hi += pad;
   const pos = v => (v - lo) / (hi - lo) * 100;
-  const value = (v, cls, text) => at(node('span', text || fmt(v), 'val ' + cls), '--x', pos(v));
+  const value = (v, cls, text) => at(node('span', text || mad(v), 'val ' + cls), '--x', pos(v));
   const track = node('div', '', 'track' + (reel != null ? ' with-real' : ''));
   track.append(at(at(node('span', '', 'bar band'), '--a', pos(band.Min)), '--b', pos(band.Max)),
-    value(band.Min, 'below from', `Min ${fmt(band.Min)}`), value(band.Max, 'below upto', `Max ${fmt(band.Max)}`));
-  if (r.predicted != null) {
+    value(band.Min, 'below from', `Min ${mad(band.Min)}`), value(band.Max, 'below upto', `Max ${mad(band.Max)}`));
+  const avecPredit = r.predicted != null;
+  if (avecPredit) {
     // Les deux bouts de la fourchette s'écrivent vers l'extérieur, pour laisser la place au salaire
     // prédit, écrit au-dessus du point. Près d'un bord, ils reviennent vers l'intérieur.
-    track.append(at(at(node('span', '', 'bar range'), '--a', pos(r.low)), '--b', pos(r.high)));
-    if (avant != null) track.append(at(node('span', '', 'pip before'), '--x', pos(avant)));
-    track.append(at(node('span', '', 'pip target'), '--x', pos(r.predicted)),
+    track.append(at(at(node('span', '', 'bar range'), '--a', pos(r.low)), '--b', pos(r.high)),
+      at(node('span', '', 'pip target'), '--x', pos(r.predicted)),
       value(r.low, 'ends ' + (pos(r.low) < 12 ? 'from' : 'upto')), value(r.high, 'ends ' + (pos(r.high) > 88 ? 'upto' : 'from')),
       value(r.predicted, 'top'));
   }
   if (reel != null) {
-    // Le salaire réel s'écrit sous son trait, centré ; près d'un bord, il part vers l'intérieur.
+    // Le salaire actuel s'écrit sous son trait, centré ; près d'un bord, il part vers l'intérieur.
     const x = pos(reel);
-    track.append(at(node('span', '', 'tick'), '--x', x), value(reel, 'real ' + (x < 12 ? 'from' : x > 88 ? 'upto' : 'mid'), `Salaire réel ${fmt(reel)}`));
+    track.append(at(node('span', '', 'tick'), '--x', x), value(reel, 'real ' + (x < 12 ? 'from' : x > 88 ? 'upto' : 'mid'), `Salaire actuel ${mad(reel)}`));
   }
-  $('key-target').hidden = $('key-range').hidden = r.predicted == null;
-  $('key-before').hidden = r.predicted == null || avant == null;
+  $('key-target').hidden = $('key-range').hidden = !avecPredit;
   $('key-real').hidden = reel == null;
   ruler.append(track);
-}
-// Remplit une petite liste « nom : valeur » sous un grand chiffre, et la cache s'il n'y a rien à écrire.
-function lister(liste, lignes) {
-  liste.replaceChildren(...lignes.map(([nom, valeur]) => { const d = node('div', ''); d.append(node('dt', nom), node('dd', valeur)); return d; }));
-  liste.hidden = !lignes.length;
 }
 // Le profil en une ligne : métier, niveau, ancienneté.
 const ligneProfil = p => [`${p.job_family} · Niveau ${p.niveau}`,
   p.seniority == null || p.seniority === '' ? null : `${fmt(Number(p.seniority))} ${p.seniority < 2 ? 'an' : 'ans'} d’ancienneté`].filter(Boolean).join(' · ');
 // La phrase sous un salaire prédit : sa fourchette habituelle et, s'il manque une information, laquelle.
 // Sans salaire prédit, la phrase dit pourquoi.
-const notePredit = r => r.predicted != null ? `Fourchette habituelle pour ce profil : entre ${fmt(r.low)} et ${fmt(r.high)}.`
+const notePredit = r => r.predicted != null ? `Fourchette habituelle pour ce profil : entre ${mad(r.low)} et ${mad(r.high)}.`
     // Le niveau d'études non déterminé est signalé : le modèle ne met rien à sa place.
     + (r.education_unknown ? ' Niveau d’études non déterminé : le salaire est prédit sans cette information.' : '')
-    // La performance N-1 inconnue aussi, pour la même raison.
-    + (r.performance_unknown ? ' Performance N-1 inconnue : le salaire est prédit sans cette information.' : '')
   : !r.available ? 'Le modèle n’a pas pu apprendre sur les fichiers chargés.'
   : r.missing.length ? `À renseigner : ${r.missing.join(', ')}.`
   : 'Pas de grille ou de marché exploitable pour ce métier et ce niveau.';
-// Le salaire réel du salarié face à un salaire prédit : l'écart en montant et en pourcentage.
-const reelFace = predit => { const ecart = salarie.salary - predit; return `${signe(ecart)} (${signe(ecart / predit * 100)} %)`; };
-// La situation actuelle (bloc de gauche, avec un salarié cherché) : son profil du fichier, le salaire
-// prédit pour ce profil, et son salaire réel en face. Elle ne bouge pas quand on modifie une case.
-function renderActuelle() {
-  const r = preditVrai;
-  $('actuelle-profile').textContent = ligneProfil(salarie.profile);
-  $('actuelle-predicted').textContent = r && r.predicted != null ? fmt(r.predicted) : '—';
-  // Sans salaire prédit gardé : le fichier ne donne pas tout le profil de ce salarié, le modèle n'a pas pu prédire.
-  $('actuelle-note').textContent = r ? notePredit(r) : 'Il manque des informations dans le fichier pour ce salarié : pas de salaire prédit pour sa situation actuelle.';
-  const lignes = [['Salaire réel', fmt(salarie.salary)]];
-  if (r && r.predicted != null) lignes.push(['Salaire réel par rapport au salaire prédit', reelFace(r.predicted)]);
-  lister($('actuelle-compare'), lignes);
-}
-// Sous le grand chiffre de la situation cible : ce qui change par rapport à la situation actuelle (une
-// ligne par case modifiée), l'effet sur le salaire prédit, puis le salaire réel en face du nouveau
-// salaire prédit.
-// Pourquoi un seul effet pour toutes les cases, et pas un par case : les effets ne s'additionnent
-// pas. Changer l'ancienneté ne pèse pas pareil selon la performance choisie à côté.
-function renderCible(r) {
-  const lignes = champs().filter(c => !pareil(c, vrai[c.name])).map(c =>
-    [c.closest('.field').querySelector('.field-name').textContent, `${ecrit(c, vrai[c.name])} → ${ecrit(c, c.value)}`]);
-  const avant = preditVrai && preditVrai.predicted;
-  if (r.predicted != null) {
-    if (avant != null) lignes.push(['Salaire prédit par rapport à la situation actuelle', `${signe(r.predicted - avant)} (${signe((r.predicted - avant) / avant * 100)} %)`]);
-    lignes.push(['Salaire réel par rapport au salaire prédit', reelFace(r.predicted)]);
+// L'étiquette « Prédiction inférieure au salaire actuel » : elle s'affiche sous le salaire prédit de la
+// situation cible quand il est plus bas que le salaire actuel du salarié. Rien pour un nouveau collaborateur,
+// qui n'a pas de salaire actuel.
+function renderFlag(r) {
+  const bas = !!salarie && r.predicted != null && r.predicted < salarie.salary;
+  $('flag').hidden = !bas;
+  if (bas) {
+    const ecart = r.predicted - salarie.salary;
+    $('flag').textContent = `Prédiction inférieure au salaire actuel : ${mad(r.predicted)} contre ${mad(salarie.salary)} MAD (${signeMad(ecart)}, ${signe(ecart / salarie.salary * 100)} %)`;
   }
-  lister($('compare'), lignes);
 }
-// Le résultat. Avec un salarié cherché (depuis le 27/11/2026), deux blocs côte à côte : à gauche la
-// situation actuelle (son profil du fichier et le salaire prédit pour ce profil), à droite la situation
-// cible (le profil une fois les cases modifiées et son salaire prédit), puis la figure.
-// Pourquoi deux blocs : avant, un seul grand chiffre changeait de sens dès qu'une case était
-// modifiée, et le salaire prédit du vrai profil partait dans une petite ligne ; on ne savait plus ce
-// qu'on lisait.
-// Sans salarié cherché (profil saisi à la main), il n'y a pas de situation actuelle : un seul bloc, le
-// salaire prédit, et la figure à côté.
-function render(data, modifiees) {
+
+// ---------- Les montants de la situation actuelle et de la situation cible ----------
+// Les lignes du tableau, dans l'ordre de lecture. Le FR et l'IV se paient chaque mois, en MAD ; l'annuel est
+// le mensuel × 12. Le salaire annuel de référence est le brut + le FR annuel + l'IV annuel.
+const LIGNES = [['brut', 'Salaire brut annuel'], ['fr_mensuel', 'FR mensuel'], ['iv_mensuel', 'IV mensuel'],
+  ['fr_annuel', 'FR annuel'], ['iv_annuel', 'IV annuel'], ['reference', 'Salaire annuel de référence'],
+  ['net_mensuel', 'Salaire net mensuel'], ['net_global', 'Salaire net mensuel global']];
+// La situation cible : les cellules de montant (pour les remplir) et les deux cases FR / IV mensuels.
+let cellules = {}, cibleSim = null, revisionCible = 0;
+function renderActuelle() {
+  const a = salarie.actuelle, table = $('actuelle-lignes');
+  $('actuelle-profile').textContent = ligneProfil(salarie.profile);
+  table.replaceChildren(...LIGNES.map(([cle, nom]) => {
+    const manque = (cle === 'fr_mensuel' && !salarie.fr_renseigne) || (cle === 'iv_mensuel' && !salarie.iv_renseigne);
+    const tr = document.createElement('tr');
+    tr.append(node('th', nom), node('td', manque ? 'Non renseigné' : mad(a[cle])));
+    return tr;
+  }));
+  const manquants = [!salarie.fr_renseigne && 'le FR', !salarie.iv_renseigne && 'l’IV'].filter(Boolean);
+  $('actuelle-note').textContent = manquants.length
+    ? `Montants en MAD. ${manquants.join(' et ')} mensuel ${manquants.length > 1 ? 'ne sont pas renseignés' : 'n’est pas renseigné'} dans le fichier : ${manquants.length > 1 ? 'ils comptent' : 'il compte'} pour 0 dans les calculs.`
+    : 'Montants en MAD.';
+}
+// Construit le tableau de la situation cible pour le salarié cherché : une ligne par montant, avec une
+// case à modifier pour le FR et pour l'IV mensuels. Les autres lignes se recalculent toutes seules.
+function construireCible() {
+  cellules = {};
+  $('cible-lignes').replaceChildren(...LIGNES.map(([cle, nom]) => {
+    const tr = document.createElement('tr'), td = document.createElement('td');
+    if (cle === 'fr_mensuel' || cle === 'iv_mensuel') {
+      const input = document.createElement('input');
+      Object.assign(input, {type: 'number', min: 0, step: 1, id: 'cible-' + cle, placeholder: 'En MAD',
+        value: salarie[cle === 'fr_mensuel' ? 'fr_renseigne' : 'iv_renseigne'] ? salarie.actuelle[cle] : ''});
+      input.setAttribute('aria-label', nom + ' de la situation cible, en MAD');
+      input.addEventListener('change', majCible);
+      td.append(input);
+    }
+    const delta = node('small', '', 'delta');
+    td.append(node('span', '', 'montant'), delta);
+    cellules[cle] = {tr, montant: td.querySelector('.montant'), delta, entree: td.querySelector('input')};
+    tr.append(node('th', nom), td);
+    return tr;
+  }));
+}
+// Recalcule les montants de la situation cible à partir du salaire brut de la cible (le salaire prédit si le
+// profil est modifié, sinon le salaire actuel) et du FR / IV mensuels tapés. Le serveur fait un calcul
+// banal pour l'instant (voir calcul_simple dans engine.py). Les lignes qui changent par rapport à la
+// situation actuelle passent en jaune, avec l'écart écrit à côté.
+async function majCible() {
+  if (!salarie) return;
+  const numero = ++revisionCible, brut = predit && predit.predicted != null ? predit.predicted : salarie.salary;
+  $('cible-note').hidden = true;
+  try {
+    cibleSim = await demander('/api/simuler', {brut, fr_mensuel: $('cible-fr_mensuel').value, iv_mensuel: $('cible-iv_mensuel').value});
+  } catch (error) {
+    if (numero === revisionCible) { $('cible-note').textContent = error.message; $('cible-note').hidden = false; }
+    return;
+  }
+  if (numero !== revisionCible) return;
+  const actuelle = salarie.actuelle;
+  for (const [cle] of LIGNES) {
+    const c = cellules[cle], change = cibleSim[cle] !== actuelle[cle];
+    // Les cases FR et IV gardent ce qui est tapé (une case vide reste vide) ; les autres lignes s'écrivent.
+    if (!c.entree) c.montant.textContent = mad(cibleSim[cle]);
+    c.tr.classList.toggle('changed', change);
+    c.delta.textContent = !change ? '' : c.entree ? `Actuel : ${mad(actuelle[cle])}` : signeMad(cibleSim[cle] - actuelle[cle]);
+  }
+}
+
+// ---------- Le résultat ----------
+// Pour un nouveau collaborateur : un seul bloc, le salaire prédit, et la figure.
+function renderNouveau(data) {
+  const {profile, band, regression: r} = data;
   $('empty').hidden = true;
   $('result').hidden = false;
   $('result').classList.remove('stale');
-  const {profile, band, regression: r} = data;
-  // Tant qu'aucune case n'est modifiée, la situation cible n'existe pas encore : une phrase dit quoi faire.
-  const cibleVide = !!salarie && !modifiees;
-  $('sim').classList.toggle('deux', !!salarie);
-  $('actuelle').hidden = $('cible-title').hidden = !salarie;
-  $('cible-vide').hidden = !cibleVide;
-  $('cible').hidden = cibleVide;
-  if (salarie) renderActuelle();
-  $('verdict').className = 'verdict' + (cibleVide || r.predicted == null ? ' insufficient' : '');
+  $('sim').classList.remove('deux');
+  $('actuelle').hidden = $('cible-title').hidden = $('cible-vide').hidden = $('cible-lignes').hidden = $('cible-note').hidden = true;
+  $('bloc-predit').hidden = false;
+  $('verdict').className = 'verdict' + (r.predicted == null ? ' insufficient' : '');
   $('result-profile').textContent = ligneProfil(profile);
-  $('key-target-text').textContent = !salarie ? 'Salaire prédit' : modifiees ? 'Salaire prédit, situation cible' : 'Salaire prédit, situation actuelle';
-  $('predicted').textContent = r.predicted == null ? '—' : fmt(r.predicted);
+  $('predicted').textContent = r.predicted == null ? '—' : mad(r.predicted);
   $('predicted-note').textContent = notePredit(r);
-  if (salarie) renderCible(r); else lister($('compare'), []);
-  renderRuler(band, r, salarie ? salarie.salary : null, modifiees && preditVrai ? preditVrai.predicted : null);
+  $('flag').hidden = true;
+  renderRuler(band, r, null);
+}
+// Pour un salarié : à gauche la situation actuelle (le fichier), à droite la situation cible, puis la figure.
+// r : le salaire prédit pour le profil modifié, ou null tant qu'aucune case du profil n'est modifiée.
+// message : ce qu'il faut dire à la place du salaire prédit quand le profil modifié n'est pas complet.
+function renderSalarie(data, message) {
+  const r = data && data.regression;
+  $('empty').hidden = true;
+  $('result').hidden = false;
+  $('result').classList.remove('stale');
+  $('sim').classList.add('deux');
+  $('actuelle').hidden = $('cible-title').hidden = $('cible-lignes').hidden = false;
+  renderActuelle();
+  const modifiee = !!(r || message);
+  $('cible-vide').hidden = modifiee;
+  $('bloc-predit').hidden = !modifiee;
+  $('verdict').className = 'verdict' + (r && r.predicted != null ? '' : ' insufficient');
+  $('result-profile').textContent = ligneProfil(data ? data.profile : salarie.profile);
+  $('predicted').textContent = r && r.predicted != null ? mad(r.predicted) : '—';
+  $('predicted-note').textContent = r ? notePredit(r) : message || '';
+  renderFlag(r || {});
+  renderRuler(data ? data.band : salarie.band, r || {}, salarie.salary);
+  majCible();
 }
 async function demander(adresse, corps, signal) {
   const response = await fetch(adresse, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(corps), signal});
@@ -224,21 +281,30 @@ async function demander(adresse, corps, signal) {
   if (!response.ok) throw new Error(data.error || 'Le calcul a échoué.');
   return data;
 }
-// Demande le salaire prédit pour le profil du formulaire et l'affiche. Si le profil est exactement
-// celui du salarié cherché, son salaire prédit est gardé (preditVrai) pour les comparaisons.
+// Demande le salaire prédit pour le profil du formulaire et l'affiche.
+// Pour un salarié, le salaire prédit n'a de sens que pour un profil modifié : tant qu'aucune case n'est
+// modifiée, la page montre sa situation actuelle (le fichier), sans rien prédire.
 async function calculer() {
-  if (!form.checkValidity()) return;
+  const modifiees = marquer();
   revision++;
   if (controller) controller.abort();
-  const requestRevision = revision, modifiees = marquer();
-  controller = new AbortController();
+  const requestRevision = revision;
   $('form-error').hidden = true;
+  if (mode === 'salarie') {
+    if (!salarie) return;
+    predit = null;
+    if (!modifiees) return renderSalarie(null);
+    if (!form.checkValidity()) return renderSalarie(null, 'Remplir les cases vides du profil pour obtenir un salaire prédit.');
+  } else if (!form.checkValidity()) {
+    return resetResult();
+  }
+  controller = new AbortController();
   $('result-area').setAttribute('aria-busy', 'true');
   try {
     const data = await demander('/api/analyze', Object.fromEntries(new FormData(form).entries()), controller.signal);
     if (requestRevision !== revision) return;
-    if (salarie && !modifiees) preditVrai = data.regression;
-    render(data, modifiees);
+    if (mode === 'nouveau') renderNouveau(data);
+    else { predit = data.regression; renderSalarie(data); }
   } catch (error) {
     if (error.name !== 'AbortError' && requestRevision === revision) {
       $('form-error').textContent = error.message; $('form-error').hidden = false;
@@ -247,8 +313,8 @@ async function calculer() {
     if (requestRevision === revision) $('result-area').setAttribute('aria-busy', 'false');
   }
 }
-// Pas de bouton pour lancer le calcul (retiré le 24/11/2026) : il part tout seul quand une case est
-// validée (voir plus haut). La touche Entrée dans une case ne doit donc pas envoyer le formulaire.
+// Pas de bouton pour lancer le calcul : il part tout seul quand une case est validée (voir plus haut).
+// La touche Entrée dans une case ne doit donc pas envoyer le formulaire.
 form.addEventListener('submit', event => event.preventDefault());
 // Le bloc « Ce salarié aujourd'hui » : ce que le fichier et la détection disent de lui. Il ne bouge pas
 // pendant la simulation.
@@ -259,17 +325,17 @@ function renderToday(s) {
   // Le nom du salarié, en simple texte au-dessus de son profil. Rien si le fichier ne le donne pas.
   $('profile-name').textContent = s.nom || '';
   $('profile-name').hidden = !s.nom;
-  $('today-id').textContent = [s.matricule, s.profile.job_family, `Niveau ${s.profile.niveau}`, s.entite].filter(Boolean).join(' · ') + ' — ne change pas pendant la simulation';
-  $('today-salary').textContent = fmt(s.salary);
+  $('today-id').textContent = [s.nom, s.matricule, s.profile.job_family, `Niveau ${s.profile.niveau}`, s.entite].filter(Boolean).join(' · ') + ' — ne change pas pendant la simulation';
+  $('today-salary').textContent = mad(s.salary);
   $('today-compa').textContent = s.compa == null ? '—' : fmt(s.compa);
-  $('today-compa-note').textContent = s.mid == null ? 'Pas de grille pour ce métier et ce niveau.' : `Salaire ÷ milieu de la grille (${fmt(s.mid)})`;
+  $('today-compa-note').textContent = s.mid == null ? 'Pas de grille pour ce métier et ce niveau.' : `Salaire ÷ milieu de la grille (${mad(s.mid)})`;
   $('today-severity').className = 'badge ' + (d ? BADGES[d.severity] || 'info' : 'none');
   $('today-severity').textContent = d ? d.label : s.detection_loading ? 'En cours de chargement' : 'Indisponible';
   $('today-score').textContent = d ? (d.score == null ? '' : `Score de ${fmt(d.score)} sur 100`)
     : s.detection_loading ? 'La détection finit de se charger : rechercher à nouveau dans quelques secondes.'
     : 'Pas de résultat de la détection pour ce matricule : la relancer.';
   $('today-reco').textContent = d && d.reco ? d.reco : d ? 'Aucune' : '—';
-  $('today-cost').textContent = d && d.cost != null ? `Coût : ${fmt(d.cost)} ${meta.unit}` : '';
+  $('today-cost').textContent = d && d.cost != null ? `Coût : ${mad(d.cost)} ${meta.unit}` : '';
   // Le titre de la dernière case dépend du résultat. Un salarié « Info » ou payé au-dessus du Max ne
   // remonte pas : la détection ne demande rien pour lui. La case dit alors seulement ce qu'elle a relevé.
   $('today-why').textContent = d && ['Critical', 'Major', 'Minor'].includes(d.severity)
@@ -280,65 +346,124 @@ function renderToday(s) {
     : ['Rien à signaler.'];
   $('today-reasons').replaceChildren(...raisons.map(r => node('li', r)));
   $('today-peers').textContent = d && d.peers != null && d.peer_median != null
-    ? `${fmt(d.peers)} collègues comparables, médiane de leurs salaires : ${fmt(d.peer_median)}` : '';
+    ? `${fmt(d.peers)} collègues comparables, médiane de leurs salaires : ${mad(d.peer_median)}` : '';
 }
-// « Chercher » : retrouve le salarié, remplit le formulaire avec son vrai profil, puis calcule son
-// salaire prédit.
-$('lookup-form').addEventListener('submit', async event => {
-  event.preventDefault();
+
+// ---------- Le choix du salarié ----------
+// Retrouve le salarié, remplit le formulaire avec son vrai profil et montre sa situation actuelle.
+async function charger(matricule) {
+  fermer();
   $('lookup-error').hidden = true;
-  $('lookup').disabled = true;
+  $('recherche').disabled = true;
   try {
-    const s = await demander('/api/salarie', {matricule: $('matricule').value});
+    const s = await demander('/api/salarie', {matricule});
     // Un métier absent de la grille n'est pas dans la liste : on ne peut pas remplir le formulaire.
     if (!(s.profile.job_family in meta.jobs)) throw new Error(`Pas de grille pour le métier de ce salarié (${s.profile.job_family}).`);
-    salarie = s; preditVrai = null;
+    salarie = s; predit = null;
+    $('profile-panel').hidden = false;
     remplir(s.profile);
     // Le vrai profil est relu dans le formulaire : il est ainsi écrit comme les cases l'écrivent.
     vrai = Object.fromEntries(champs().map(c => [c.name, c.value]));
+    $('recherche').value = [s.matricule, s.nom].filter(Boolean).join(' — ');
     renderToday(s);
+    construireCible();
     marquer();
     resetResult();
-    if (form.checkValidity()) await calculer();
-    else { $('form-error').textContent = 'Il manque des informations dans le fichier pour ce salarié : remplir les cases vides.'; $('form-error').hidden = false; }
+    await calculer();
   } catch (error) {
     $('lookup-error').textContent = error.message; $('lookup-error').hidden = false;
   } finally {
-    $('lookup').disabled = false;
+    $('recherche').disabled = false;
   }
-});
-// Les propositions pendant la frappe : à chaque lettre tapée dans « Matricule », le serveur renvoie les
-// matricules qui contiennent ce texte (8 au plus) et le navigateur les affiche sous la case.
-// Pourquoi demander au serveur à chaque lettre plutôt que charger tous les matricules à l'ouverture :
-// avec des milliers de salariés, la liste déroulante du navigateur serait lente et sans fin.
-let derniereFrappe = 0;
-$('matricule').addEventListener('input', async event => {
-  // Choisir une proposition dans la liste lance la recherche tout de suite, sans cliquer sur « Chercher ».
-  // Le navigateur signale ce choix par « insertReplacementText » (ou par un événement sans type de frappe).
-  if (!(event instanceof InputEvent) || event.inputType === 'insertReplacementText') {
-    if (!$('lookup').disabled) $('lookup-form').requestSubmit();
-    return;
-  }
+}
+// Les propositions pendant la frappe : à chaque lettre tapée, le serveur renvoie les salariés dont le
+// matricule, le nom ou le prénom contient ce texte (8 au plus), et la page les affiche sous la case, chacun
+// avec son nom et son métier pour reconnaître la bonne personne. Un clic, ou les flèches puis Entrée, ouvre
+// sa fiche : pas de bouton « Chercher ».
+// Pourquoi demander au serveur à chaque lettre plutôt que charger tous les salariés à l'ouverture : avec des
+// milliers de salariés, la liste serait lente et sans fin.
+let propositions = [], actif = -1, derniereFrappe = 0;
+function fermer() {
+  propositions = []; actif = -1;
+  $('suggestions').replaceChildren(); $('suggestions').hidden = true;
+  $('recherche').setAttribute('aria-expanded', 'false'); $('recherche').removeAttribute('aria-activedescendant');
+}
+function activer(i) {
+  actif = (i + propositions.length) % propositions.length;
+  [...$('suggestions').children].forEach((li, n) => li.classList.toggle('actif', n === actif));
+  $('recherche').setAttribute('aria-activedescendant', 'proposition-' + actif);
+}
+function proposer(items) {
+  propositions = items; actif = -1;
+  $('suggestions').replaceChildren(...items.map((p, i) => {
+    const li = document.createElement('li');
+    li.id = 'proposition-' + i; li.setAttribute('role', 'option');
+    li.append(node('strong', p.matricule), node('span', p.nom || 'Nom non renseigné', p.nom ? 'prop-nom' : 'prop-nom vide'), node('span', p.detail, 'prop-detail'));
+    // mousedown et non click : la case perdrait le focus (et fermerait la liste) avant le clic.
+    li.addEventListener('mousedown', event => { event.preventDefault(); charger(p.matricule); });
+    return li;
+  }));
+  $('suggestions').hidden = !items.length;
+  $('recherche').setAttribute('aria-expanded', String(!!items.length));
+}
+$('recherche').addEventListener('input', async () => {
+  const texte = $('recherche').value.trim();
+  if (!texte) return fermer();
   // Pourquoi numéroter les frappes : si la réponse à « Mat0 » arrive après celle à « Mat00 », on l'ignore.
   const frappe = ++derniereFrappe;
   try {
-    const reponse = await demander('/api/matricules', {texte: $('matricule').value || ' '});
-    if (frappe === derniereFrappe) $('matricules').replaceChildren(...reponse.matricules.map(m => new Option(m, m)));
+    const reponse = await demander('/api/matricules', {texte});
+    if (frappe === derniereFrappe) proposer(reponse.matricules);
   } catch (error) {
-    // Pas de proposition si le serveur ne répond pas : la recherche par « Chercher » dira ce qui ne va pas.
+    // Pas de proposition si le serveur ne répond pas : Entrée dira ce qui ne va pas.
   }
 });
-// « Revenir à la situation actuelle » : toutes les cases reprennent les valeurs du salarié.
-$('restore').addEventListener('click', () => { remplir(vrai); marquer(); if (form.checkValidity()) calculer(); else resetResult(); });
-// « Nouvelle recrue (profil vide) » : on quitte le salarié, pour saisir un profil à la main.
-$('blank').addEventListener('click', () => {
-  salarie = vrai = preditVrai = null;
-  $('lookup-form').reset(); form.reset();
-  if (meta) updateNiveaux();
-  $('today').hidden = $('profile-name').hidden = true; $('lookup-error').hidden = true;
-  marquer(); resetResult();
-  $('job').focus();
+$('recherche').addEventListener('keydown', event => {
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    if (!propositions.length) return;
+    event.preventDefault();
+    activer(actif < 0 ? (event.key === 'ArrowDown' ? 0 : -1) : actif + (event.key === 'ArrowDown' ? 1 : -1));
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    // La proposition choisie aux flèches, sinon la première, sinon ce qui est tapé (un matricule entier).
+    const choix = propositions[actif] || propositions[0];
+    if (choix) charger(choix.matricule);
+    else if ($('recherche').value.trim()) charger($('recherche').value.trim());
+  } else if (event.key === 'Escape') {
+    fermer();
+  }
 });
+$('recherche').addEventListener('blur', fermer);
+// « Revenir à la situation actuelle » : toutes les cases reprennent les valeurs du salarié.
+$('restore').addEventListener('click', () => {
+  remplir(vrai);
+  if (salarie) construireCible();
+  calculer();
+});
+// Les deux modes. Changer de mode repart de zéro : on ne mélange pas un salarié et un nouveau collaborateur.
+function choisirMode(nouveauMode) {
+  mode = nouveauMode;
+  $('mode-salarie').setAttribute('aria-pressed', String(mode === 'salarie'));
+  $('mode-nouveau').setAttribute('aria-pressed', String(mode === 'nouveau'));
+  salarie = vrai = predit = null;
+  fermer();
+  $('recherche').value = ''; $('lookup-error').hidden = true;
+  form.reset();
+  if (meta) updateNiveaux();
+  $('lookup-box').hidden = mode !== 'salarie';
+  $('new-note').hidden = mode !== 'nouveau';
+  // Un salarié : le profil n'apparaît qu'une fois le salarié trouvé. Un nouveau collaborateur : tout de suite.
+  $('profile-panel').hidden = mode === 'salarie';
+  $('today').hidden = $('profile-name').hidden = true;
+  $('empty-title').textContent = mode === 'salarie' ? 'La situation d’un salarié' : 'Le salaire prédit pour un nouveau collaborateur';
+  $('empty-text').textContent = mode === 'salarie'
+    ? 'Chercher un salarié par son matricule, son nom ou son prénom : sa situation actuelle s’affiche, puis on construit sa situation cible.'
+    : 'Remplir le profil du nouveau collaborateur : le modèle donne le salaire prédit et sa fourchette, placés dans la grille du poste.';
+  marquer(); resetResult();
+  (mode === 'salarie' ? $('recherche') : $('job')).focus();
+}
+$('mode-salarie').addEventListener('click', () => mode !== 'salarie' && choisirMode('salarie'));
+$('mode-nouveau').addEventListener('click', () => mode !== 'nouveau' && choisirMode('nouveau'));
 (async () => {
   try {
     const response = await fetch('/api/metadata');
@@ -346,10 +471,11 @@ $('blank').addEventListener('click', () => {
     meta = await response.json();
     $('job').replaceChildren(new Option('Choisir un métier', ''));
     for (const job of Object.keys(meta.jobs)) $('job').append(new Option(job, job));
-    $('job').disabled = false; $('lookup').disabled = false;
+    $('job').disabled = false; $('recherche').disabled = false;
     renderModelFields(meta.fields || []);
     for (const label of document.querySelectorAll('.unit-label')) label.textContent = meta.unit;
     $('employees-count').textContent = `${fmt(meta.employees)} salaires`;
+    marquer();
   } catch (error) {
     $('form-error').textContent = error.message; $('form-error').hidden = false;
     $('source-note').textContent = 'Références indisponibles. Vérifiez le serveur local.'; $('source-note').hidden = false;

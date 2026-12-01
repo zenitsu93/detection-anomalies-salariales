@@ -118,7 +118,7 @@ def make_handler(engine):
                 return self.refaire_detection()
             # Les deux questions de la page : le salaire prédit pour un profil (/api/analyze), et le profil
             # d'un salarié retrouvé par son matricule (/api/salarie), pour la vue par salarié.
-            if self.path not in ("/api/analyze", "/api/salarie", "/api/matricules"):
+            if self.path not in ("/api/analyze", "/api/salarie", "/api/matricules", "/api/simuler"):
                 return self.send_json(404, {"error": "Route inconnue."})
             if self.headers.get_content_type() != "application/json":
                 return self.send_json(415, {"error": "Un profil JSON est attendu."})
@@ -130,6 +130,9 @@ def make_handler(engine):
                 # Les matricules à proposer pendant qu'on tape dans la case « Matricule ».
                 if self.path == "/api/matricules":
                     result = engine.matricules(payload.get("texte") if isinstance(payload, dict) else None)
+                # Les montants de la situation cible, recalculés quand on change le FR ou l'IV mensuel.
+                elif self.path == "/api/simuler":
+                    result = engine.simuler(payload)
                 elif self.path == "/api/salarie":
                     result = engine.salarie(payload.get("matricule") if isinstance(payload, dict) else None)
                 else:

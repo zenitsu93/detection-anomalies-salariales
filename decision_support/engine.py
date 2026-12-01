@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import sys
 import threading
+import unicodedata
 
 import numpy as np
 import pandas as pd
@@ -28,8 +29,35 @@ from anomaly_pretraitement import ORDRE_PERFORMANCE, ajouter_diplomes, bucket_an
 # Le modèle du salaire prédit (M5) est écrit dans ce fichier-là : la détection et cette page lisent le même.
 from anomaly_signal_regression import LOG_MID, VIDE_ACCEPTE, entrainer_m5, tableau_m5
 
-# Même unité que les CSV : aucune conversion.
-UNIT = "kMAD / an"
+
+def sans_accent(texte):
+    """« Très au-delà » devient « tres au-dela », « l’objectif » devient « l'objectif » : pour reconnaître un
+    libellé quelles que soient les majuscules, les accents et l'apostrophe du fichier."""
+    texte = str(texte).replace("’", "'").strip()
+    return unicodedata.normalize("NFKD", texte).encode("ascii", "ignore").decode().lower()
+
+
+# Le fichier des salariés est en kMAD (128,73 = 128 730 MAD). La page montre des MAD entiers, sans virgule :
+# tous les montants sont multipliés par FACTEUR_MAD juste avant d'être envoyés à la page (voir mad()).
+# Les calculs internes (grille, modèle) restent en kMAD, comme dans la détection.
+FACTEUR_MAD = 1000
+UNIT = "MAD / an"
+
+# La préparation du fichier des salariés (voir preparer_fichier_employes). Une note de performance ou de
+# compétence « non définie » (case vide, 0, « Non calculée », « Non précisé », libellé inconnu) vaut 3, la
+# note du milieu : demande du 01/12/2026. Avant, la performance inconnue restait vide (voir
+# VIDE_ACCEPTE dans anomaly_signal_regression.py) ; elle ne l'est plus, puisqu'elle devient 3.
+NOTE_PAR_DEFAUT = 3
+COMPETENCES = {"tres insuffisant": 1, "proche des attentes": 2, "conforme aux attentes": 3,
+               "superieur aux attentes": 4, "exceptionnel": 5, "non precise": 0}
+# Les mêmes libellés que ORDRE_PERFORMANCE, avec leur note : « Très en dessous » = 1 ... « Très au-delà » = 5.
+PERFORMANCES = {sans_accent(libelle): note for note, libelle in enumerate(ORDRE_PERFORMANCE, 1)} | {"non calculee": 0}
+# Les deux colonnes qui s'ajoutent au fichier : la part variable payée chaque mois (en MAD, pas en kMAD).
+# FR = frais de représentation, IV = indemnité variable. Elles serviront plus tard au calcul de la cible.
+COLONNES_MENSUELLES = ("FR_Mensuel", "IV_Mensuel")
+# Le net mensuel est, pour l'instant, un simple pourcentage du brut mensuel : 20 560 net pour 384 314 brut
+# par an, soit 0,64197. Calcul provisoire : le vrai calcul (cotisations, impôt) viendra après.
+NET_SUR_BRUT = 0.64197
 # Le périmètre d'un groupe de collègues, écrit en clair colonne par colonne.
 SCOPE = {"Niveau": "même niveau", "Job_Family": "même métier", "Anciennete_Bucket": "ancienneté {} ans"}
 # Les colonnes que le modèle calcule, et ce que la page demande à la place : on saisit « BAC+5 », pas
@@ -50,7 +78,8 @@ LABELS = {"Age": "Âge", "Competence_N1": "Compétence N-1", "Performance_N1": "
 PRIORITES = {"Critical": "Critique", "Major": "Majeure", "Minor": "Mineure", "Info": "Info (sans action)",
              "Outlier positif": "Outlier positif (au-dessus du Max)"}
 # Les colonnes du fichier des salariés où se lit le nom de la personne (voir salarie()).
-NOMS = {"nom", "prenom", "nomprenom", "nometprenom", "nomcomplet"}
+NOMS_COMPLETS = {"nomprenom", "nometprenom", "nomcomplet"}
+NOMS = {"nom", "prenom"} | NOMS_COMPLETS
 # Les seules colonnes lues dans le fichier de la détection.
 DETECTION = {"Matricule", "Severity", "RiskScore", "Reco", "Cout_Ajustement", "Reason_Principale", "Cohort_Size", "Cohort_Median"}
 RECOS = {"Ajuster vers MID": "Ajuster vers le milieu de la grille", "Ajuster au MIN": "Ajuster au Min de la grille"}
@@ -81,6 +110,69 @@ def raison_en_clair(texte):
         texte = texte.replace("salaire attendu pour son profil", "salaire attendu par la détection pour son profil")
         return texte[:1].upper() + texte[1:]
     return texte
+
+
+def mad(valeur):
+    """Un montant du fichier (en kMAD) devient des MAD entiers : 128.73 -> 128730. None si illisible."""
+    valeur = pd.to_numeric(valeur, errors="coerce")
+    return None if pd.isna(valeur) or not math.isfinite(valeur) else int(round(float(valeur) * FACTEUR_MAD))
+
+
+def _note(valeur, libelles):
+    """La note de 1 à 5 d'une case de performance ou de compétence. La case peut contenir un libellé
+    (« Supérieur à l'objectif »), un nombre (4, ou 3,07) ou rien. Tout ce qui n'est pas une note de 1 à 5 :
+    case vide, 0, « Non calculée », « Non précisé », libellé inconnu, vaut NOTE_PAR_DEFAUT."""
+    if pd.isna(valeur):
+        return NOTE_PAR_DEFAUT
+    if isinstance(valeur, str):
+        valeur = libelles.get(sans_accent(valeur), valeur.replace(",", ".").strip())
+    try:
+        valeur = float(valeur)
+    except (TypeError, ValueError):
+        return NOTE_PAR_DEFAUT
+    return valeur if 1 <= valeur <= 5 else NOTE_PAR_DEFAUT
+
+
+def preparer_fichier_employes(table):
+    """Le fichier des salariés, prêt pour la page (demande du 01/12/2026) :
+    - le nom et le prénom : deux colonnes « Nom » et « Prenom », ajoutées vides si le fichier ne les a pas ;
+    - la compétence N-1 : un nombre de 1 à 5 (Exceptionnel = 5 ... Très insuffisant = 1) ;
+    - la performance N-1 : un des cinq libellés de ORDRE_PERFORMANCE (« Très au-delà » = 5 ... « Très en
+      dessous » = 1) ; une note non définie vaut 3 : « A l'objectif » pour la performance ;
+    - FR_Mensuel et IV_Mensuel : les deux montants payés chaque mois, en MAD. Une case vide reste vide
+      (« non renseigné ») : on ne met pas 0 à la place d'une information qu'on n'a pas.
+    Le tableau reçu n'est pas modifié."""
+    table = table.copy()
+    colonnes = {str(c).lower().replace("é", "e").replace("_", "").replace(" ", "") for c in table.columns}
+    if not colonnes & (NOMS_COMPLETS | {"nom"}):
+        table["Nom"] = np.nan
+    if not colonnes & (NOMS_COMPLETS | {"prenom"}):
+        table["Prenom"] = np.nan
+    for colonne in COLONNES_MENSUELLES:
+        table[colonne] = pd.to_numeric(table[colonne], errors="coerce") if colonne in table else np.nan
+    if "Competence_N1" in table:
+        table["Competence_N1"] = table.Competence_N1.map(lambda v: _note(v, COMPETENCES)).astype(float)
+    if "Performance_N1" in table:
+        table["Performance_N1"] = table.Performance_N1.map(
+            lambda v: ORDRE_PERFORMANCE[round(_note(v, PERFORMANCES)) - 1])
+    return table
+
+
+def calcul_simple(brut, fr_mensuel, iv_mensuel):
+    """Les montants d'une situation (actuelle ou cible), en MAD entiers, à partir du salaire brut annuel et
+    des deux montants mensuels. CALCUL PROVISOIRE (demande du 01/12/2026) : le vrai calcul viendra après.
+    - FR et IV annuels : le mensuel × 12 ;
+    - salaire annuel de référence : brut + FR annuel + IV annuel ;
+    - salaire net mensuel : le brut mensuel × NET_SUR_BRUT ;
+    - salaire net mensuel global : le net mensuel + FR mensuel + IV mensuel.
+    Exemple : brut 384 314, FR 2 000 / mois, IV 3 000 / mois -> FR annuel 24 000, IV annuel 36 000,
+    référence 444 314, net 20 560, net global 25 560."""
+    fr, iv = fr_mensuel or 0, iv_mensuel or 0
+    net = brut / 12 * NET_SUR_BRUT
+    return {"brut": round(brut), "fr_mensuel": round(fr), "iv_mensuel": round(iv),
+            "fr_annuel": round(fr * 12), "iv_annuel": round(iv * 12),
+            "reference": round(brut + (fr + iv) * 12), "net_mensuel": round(net),
+            "net_global": round(net + fr + iv)}
 
 
 def number(value, name, *, optional=False):
@@ -119,7 +211,7 @@ class DecisionEngine:
         self.steps = self.rules.get("cohort_widening_steps",
                                     ["Niveau|Job_Family|Anciennete_Bucket", "Niveau|Job_Family", "Niveau"])
         keys = ["Job_Family", "Niveau"]
-        self.employees = self._prepare(employees, keys + ["Fixe_Annuel_MAD"], "Employés")
+        self.employees = preparer_fichier_employes(self._prepare(employees, keys + ["Fixe_Annuel_MAD"], "Employés"))
         # Pourquoi drop_duplicates : un métier + niveau en double garde sa première ligne, comme dans
         # src/anomaly_pretraitement.py.
         self.bands = self._prepare(bands, keys + ["Min", "Mid", "Max"], "Grille").drop_duplicates(keys)
@@ -140,6 +232,7 @@ class DecisionEngine:
         # modèle M5 de notebooks/Prediction_Compa_Ratio.ipynb (voir _train_regression).
         self.regression, self.regression_base = self._train_regression()
         self.fields = self._model_fields()
+        self.recherche = self._table_recherche()
 
     def lire_detection(self, detection):
         """Range le tableau de la détection par matricule, en majuscules, pour que « mat00045 » trouve
@@ -287,7 +380,7 @@ class DecisionEngine:
         if len(peers) < self.minimum_peers:
             return {"count": len(peers), "available": False, "scope": scope}
         return {"count": len(peers), "available": True, "scope": scope,
-                "median": round(float(peers.Fixe_Annuel_MAD.median()), 2)}
+                "median": mad(peers.Fixe_Annuel_MAD.median())}
 
     def analyze(self, payload):
         if not isinstance(payload, dict):
@@ -300,27 +393,65 @@ class DecisionEngine:
         inputs = self._read_inputs(payload)
         band = self._reference(self.bands, profile, ["Min", "Mid", "Max"])
         market = self._reference(self.market, profile, ["Median"])
-        return {"profile": profile, "unit": UNIT, "band": band, "market": market,
-                "peers": self._peers(profile), "regression": self._regression(profile, band, market, inputs)}
+        regression = self._regression(profile, band, market, inputs)
+        # Les calculs sont faits en kMAD ; la page reçoit des MAD entiers.
+        for cle in ("predicted", "low", "high"):
+            regression[cle] = mad(regression[cle])
+        return {"profile": profile, "unit": UNIT, "band": self._en_mad(band), "market": self._en_mad(market),
+                "peers": self._peers(profile), "regression": regression}
+
+    @staticmethod
+    def _en_mad(montants):
+        return None if montants is None else {c: mad(v) for c, v in montants.items()}
+
+    def simuler(self, payload):
+        """La situation cible : les montants recalculés quand on change le brut, le FR ou l'IV mensuel
+        (voir calcul_simple). Les montants arrivent et repartent en MAD."""
+        if not isinstance(payload, dict):
+            raise ValueError("La simulation doit être un objet.")
+        return calcul_simple(number(payload.get("brut"), "Salaire brut annuel"),
+                             number(payload.get("fr_mensuel"), "FR mensuel", optional=True),
+                             number(payload.get("iv_mensuel"), "IV mensuel", optional=True))
+
+    def _noms(self, table):
+        """Le nom de chaque salarié, écrit « Nom Prénom ». Pourquoi chercher plusieurs colonnes : selon le
+        fichier, ils sont dans une seule colonne (« Nom ») ou dans deux (« Nom », « Prénom »). Les
+        majuscules, les accents, les espaces et les « _ » ne comptent pas pour les reconnaître. Une case
+        vide ne donne rien."""
+        colonnes = [c for c in table.columns if str(c).lower().replace("é", "e").replace("_", "").replace(" ", "") in NOMS]
+        return table[colonnes].apply(lambda ligne: " ".join(key(v) for v in ligne if not pd.isna(v)).strip(), axis=1)             if colonnes else pd.Series("", index=table.index)
+
+    def _table_recherche(self):
+        """De quoi chercher un salarié pendant la frappe : son matricule, son nom, son métier et son niveau,
+        et un texte sans accent ni majuscule où chercher. Fait une fois au démarrage."""
+        base = self.regression_base
+        if "Matricule" not in base:
+            return None
+        table = pd.DataFrame({"matricule": base.Matricule.map(key), "nom": self._noms(base),
+                              "detail": base.Job_Family.astype(str) + " · Niveau " + base.Niveau.astype(str)})
+        table["cle"] = (table.matricule + " " + table.nom).map(sans_accent)
+        return table
 
     def matricules(self, texte, limite=8):
-        """Les matricules à proposer pendant la frappe : ceux qui contiennent le texte tapé, sans tenir
-        compte des majuscules. Ceux qui commencent par ce texte passent en premier, puis l'ordre
-        alphabétique. Pourquoi « contiennent » : taper « 45 » suffit pour se voir proposer Mat00045.
-        Pourquoi limite : la page n'affiche qu'une courte liste, inutile d'en envoyer des milliers."""
-        cle = key(texte).upper()
-        if not cle or "Matricule" not in self.regression_base:
+        """Les salariés à proposer pendant la frappe : ceux dont le matricule, le nom ou le prénom contient
+        le texte tapé, sans tenir compte des majuscules ni des accents. Ceux dont le matricule commence par
+        ce texte passent en premier, puis l'ordre alphabétique. Pourquoi « contient » : taper « 45 » suffit
+        pour se voir proposer Mat00045. Pourquoi limite : la page n'affiche qu'une courte liste, inutile
+        d'en envoyer des milliers. Chaque proposition : matricule, nom (vide si le fichier ne le donne
+        pas) et « métier · niveau », pour reconnaître la bonne personne."""
+        cle = sans_accent(key(texte))
+        if not cle or self.recherche is None:
             return {"matricules": []}
-        tous = self.regression_base.Matricule.map(key)
-        trouves = tous[tous.str.upper().str.contains(cle, regex=False)]
-        trouves = sorted(trouves, key=lambda m: (not m.upper().startswith(cle), m))
-        return {"matricules": trouves[:limite]}
+        trouves = self.recherche[self.recherche.cle.str.contains(cle, regex=False)]
+        trouves = trouves.assign(debut=~trouves.matricule.map(sans_accent).str.startswith(cle)).sort_values(["debut", "matricule"])
+        return {"matricules": trouves.head(limite)[["matricule", "nom", "detail"]].to_dict("records")}
 
     def salarie(self, matricule):
         """La vue par salarié : pour un matricule, son profil (de quoi remplir le formulaire de la page),
-        son salaire réel, sa position dans la grille et ce que la détection dit de lui.
-        Le salaire prédit n'est pas calculé ici : la page le demande ensuite avec ce profil, exactement
-        comme pour un profil saisi à la main. Une case modifiée repasse donc par le même calcul."""
+        son salaire réel (en MAD), sa position dans la grille et ce que la détection dit de lui.
+        Le salaire prédit n'est pas calculé ici : pour un salarié qu'on connaît, la situation actuelle est
+        celle du fichier. La page le demande seulement quand une case du profil est modifiée (situation
+        cible), exactement comme pour un profil saisi à la main."""
         cle = key(matricule).upper()
         if not cle:
             raise ValueError("Saisir un matricule.")
@@ -351,15 +482,21 @@ class DecisionEngine:
         salaire = float(ligne.Fixe_Annuel_MAD)
         mid = nombre(ligne.get("Mid"))
         entite = ligne.get("Entite_N1")
-        # Le nom et le prénom, pour les écrire au-dessus du profil. Pourquoi chercher plusieurs colonnes :
-        # selon le fichier, ils sont dans une seule colonne (« Nom ») ou dans deux (« Nom », « Prénom »).
-        # Les majuscules, les accents, les espaces et les « _ » ne comptent pas pour les reconnaître.
-        # Une case vide ne donne rien : la page n'écrit alors pas de nom.
-        nom = " ".join(key(ligne[c]) for c in base.columns
-                       if str(c).lower().replace("é", "e").replace("_", "").replace(" ", "") in NOMS and not pd.isna(ligne[c]))
+        # Le nom et le prénom, pour les écrire au-dessus du profil. Rien si le fichier ne les donne pas.
+        nom = self._noms(lignes.iloc[:1]).iloc[0]
+        # La situation actuelle : le salaire du fichier et les deux montants mensuels, avec ce qui s'en
+        # déduit (calcul_simple). Pas de salaire prédit ici : pour un salarié qu'on connaît, le salaire
+        # actuel est celui du fichier. Le salaire prédit sert à la situation cible (profil modifié) et au
+        # nouveau collaborateur.
+        fr, iv = nombre(ligne.get("FR_Mensuel")), nombre(ligne.get("IV_Mensuel"))
+        actuelle = calcul_simple(mad(salaire), fr, iv)
         return {"matricule": key(ligne.Matricule), "nom": nom or None,
                 "entite": None if pd.isna(entite) else str(entite), "profile": profil,
-                "salary": round(salaire, 2), "mid": mid, "compa": round(salaire / mid, 2) if mid else None,
+                "salary": mad(salaire), "mid": mad(mid), "compa": round(salaire / mid, 2) if mid else None,
+                # None = « non renseigné » dans le fichier, différent de 0.
+                # La grille de son poste, pour la figure (MAD).
+                "band": self._en_mad(self._reference(self.bands, {"job_family": ligne.Job_Family, "niveau": ligne.Niveau}, ["Min", "Mid", "Max"])),
+                "fr_renseigne": fr is not None, "iv_renseigne": iv is not None, "actuelle": actuelle,
                 "detection": self._detection(cle), "detection_loading": not self.detection_prete}
 
     def _detection(self, cle):
@@ -382,8 +519,8 @@ class DecisionEngine:
         raisons = [raison_en_clair(r) for r in (texte("Reason_Principale") or "").split(" & ") if r.strip()]
         reco = texte("Reco")
         return {"severity": priorite, "label": PRIORITES.get(priorite, priorite), "score": nombre("RiskScore"),
-                "reco": RECOS.get(reco, reco), "cost": nombre("Cout_Ajustement") or None, "reasons": raisons,
-                "peers": nombre("Cohort_Size"), "peer_median": nombre("Cohort_Median")}
+                "reco": RECOS.get(reco, reco), "cost": mad(ligne.get("Cout_Ajustement")) or None, "reasons": raisons,
+                "peers": nombre("Cohort_Size"), "peer_median": mad(ligne.get("Cohort_Median"))}
 
     def _read_inputs(self, payload):
         """Les champs du profil saisis dans la page, contrôlés : un choix doit être une valeur du
