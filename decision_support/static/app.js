@@ -450,7 +450,7 @@ async function charger(matricule) {
     remplir(s.profile);
     // Le vrai profil est relu dans le formulaire : il est ainsi écrit comme les cases l'écrivent.
     vrai = Object.fromEntries(champs().map(c => [c.name, c.value]));
-    $('recherche').value = [s.matricule, s.nom].filter(Boolean).join(' — ');
+    $('recherche').value = [s.matricule, s.nom].filter(Boolean).join(' : ');
     renderToday(s);
     construireCible();
     marquer();
