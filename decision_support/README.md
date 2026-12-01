@@ -14,7 +14,7 @@ Depuis la racine du projet, dans PowerShell :
 .\.venv\Scripts\python.exe -m decision_support.app
 ```
 
-Ouvrir **http://127.0.0.1:8765**. Arrêter avec `Ctrl+C`.
+Ouvrir **http://127.0.0.1:8791**. Arrêter avec `Ctrl+C`.
 Si le port est occupé, ajouter `--port 8766`. Aucune dépendance supplémentaire n'est nécessaire.
 
 L'application sert aussi les autres pages de l'interface, aux mêmes chemins que dans le projet : l'écran d'accueil (`/accueil.html`), l'exploration (`/visualisation/exploration_salaires.html`) et les tableaux de bord (`/output/dashboard/...`). Seules des pages, leurs scripts et leurs images sortent, jamais un fichier Excel. Dans l'aide à la décision, « Repères », en haut à gauche, ramène à l'écran d'accueil.

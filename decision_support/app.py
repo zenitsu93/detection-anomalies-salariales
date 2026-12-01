@@ -21,7 +21,7 @@ ROOT = STATIC.parent.parent
 # programme en plus de l'aide à la décision.
 # Pourquoi : une page ouverte d'un double-clic (adresse en file:///) n'a pas le droit de demander quoi
 # que ce soit à ce programme, le navigateur le refuse. Le bouton « Refaire la détection » du tableau de
-# bord ne pourrait donc pas marcher. Ouvertes à l'adresse http://127.0.0.1:8765/..., les pages sont
+# bord ne pourrait donc pas marcher. Ouvertes à l'adresse http://127.0.0.1:8791/..., les pages sont
 # « de la même maison » que ce programme, et le bouton marche.
 # Les adresses reprennent les chemins des fichiers dans le projet (/accueil.html,
 # /output/dashboard/..., /visualisation/...) : les liens entre les pages sont donc les mêmes que
@@ -178,7 +178,7 @@ def make_handler(engine):
 
 def main():
     parser = argparse.ArgumentParser(description="Aide à la décision salariale — application locale")
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--port", type=int, default=8791)
     # Pourquoi --ouvrir : lancer_interface.bat veut ouvrir l'écran d'accueil (accueil.html) tout seul.
     # Si le .bat l'ouvrait lui-même avant de lancer ce programme, la carte « Décider d'un salaire »
     # donnerait une erreur pendant les quelques secondes où les références se chargent. Ici, la page

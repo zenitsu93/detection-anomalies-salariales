@@ -9,7 +9,7 @@ Ce fichier écrit accueil.html, à la racine du projet : trois cartes côte à c
 l'ordre où on s'en sert.
 1. Explorer les données  -> visualisation/exploration_salaires.html (la visualisation en amont) ;
 2. Détecter les anomalies -> le dernier tableau de bord de output/dashboard/ ;
-3. Décider d'un salaire   -> l'aide à la décision (http://127.0.0.1:8765).
+3. Décider d'un salaire   -> l'aide à la décision (http://127.0.0.1:8791).
 Chaque carte montre un aperçu de l'outil (images du dossier accueil/), trois chiffres clés et un bouton.
 
 Pourquoi une page refaite à chaque détection, et pas une page fixe : le tableau de bord change de nom à
@@ -38,7 +38,7 @@ from pathlib import Path
 import pandas as pd
 
 # L'adresse de l'aide à la décision (le port par défaut de decision_support/app.py).
-AIDE_DECISION = "http://127.0.0.1:8765"
+AIDE_DECISION = "http://127.0.0.1:8791"
 
 
 def nombre(n, decimales=0):
