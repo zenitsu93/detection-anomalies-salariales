@@ -18,118 +18,114 @@
   <script defer src="/app.js"></script>
 </head>
 <body>
+  <!-- Tout tient sur un écran, sans défiler (demande du 01/12/2026) : en haut, la marque, le choix du mode et
+       la recherche du salarié sur une seule ligne ; dessous, une ligne courte sur le salarié trouvé ; puis le
+       profil à gauche et les situations à droite. Une case modifiée à gauche se voit donc tout de suite à
+       droite, dans la situation cible. -->
   <header class="topbar">
     <a class="brand" href="/accueil.html" title="Revenir à l'écran d'accueil"><span class="brand-mark" aria-hidden="true"></span>Repères<span class="brand-sub">Aide à la décision salariale</span></a>
-    <dl class="context">
-      <div><dt>Environnement</dt><dd>Simulation locale</dd></div>
-      <div><dt>Unité</dt><dd class="unit-label">—</dd></div>
-      <div><dt>Base de référence</dt><dd id="employees-count">—</dd></div>
-    </dl>
+    <!-- Le choix : « Salarié existant » (on le retrouve, on voit sa situation actuelle, puis on construit sa
+         situation cible) ou « Nouveau collaborateur » (on remplit un profil, le modèle prédit le salaire). -->
+    <div class="mode" role="group" aria-label="Type de simulation">
+      <button type="button" id="mode-salarie" class="mode-btn" aria-pressed="true">Salarié existant</button>
+      <button type="button" id="mode-nouveau" class="mode-btn" aria-pressed="false">Nouveau collaborateur</button>
+    </div>
+    <!-- La recherche d'un salarié : matricule, nom ou prénom ; les propositions s'affichent pendant la frappe,
+         un clic ou Entrée ouvre sa fiche. -->
+    <div class="search" id="lookup-box">
+      <label class="sr-only" for="recherche">Rechercher un salarié</label>
+      <input id="recherche" type="text" role="combobox" aria-expanded="false" aria-controls="suggestions" aria-autocomplete="list" autocomplete="off" placeholder="Rechercher : matricule, nom ou prénom" disabled>
+      <!-- Les propositions : la liste est remplie par app.js à chaque lettre tapée. -->
+      <ul id="suggestions" class="suggestions" role="listbox" hidden></ul>
+    </div>
+    <p class="lookup-new" id="new-note" hidden>Remplir le profil à gauche : le salaire prédit s’affiche à droite.</p>
+    <span class="base" id="employees-count" title="Salariés sur lesquels le modèle a appris">—</span>
   </header>
   <main>
-    <div class="page-head">
-      <div><p class="crumb">Rémunération › Simulation</p><h1>Simulation salariale</h1></div>
-    </div>
-    <!-- La page se lit de haut en bas. D'abord le choix : « Salarié existant » (on le retrouve, on voit sa
-         situation actuelle, puis on construit sa situation cible) ou « Nouveau collaborateur » (on remplit
-         un profil, le modèle prédit le salaire). La recherche d'un salarié se fait en tapant son matricule,
-         son nom ou son prénom : les propositions s'affichent pendant la frappe, un clic ouvre la fiche. -->
-    <section class="panel" aria-label="Que veut-on simuler ?">
-      <div class="mode" role="group" aria-label="Type de simulation">
-        <button type="button" id="mode-salarie" class="mode-btn" aria-pressed="true">Salarié existant</button>
-        <button type="button" id="mode-nouveau" class="mode-btn" aria-pressed="false">Nouveau collaborateur</button>
-      </div>
-      <div class="lookup" id="lookup-box">
-        <div class="field search">
-          <label class="field-name" for="recherche">Rechercher un salarié</label>
-          <input id="recherche" type="text" role="combobox" aria-expanded="false" aria-controls="suggestions" aria-autocomplete="list" autocomplete="off" placeholder="Matricule, nom ou prénom (ex. Mat00045)" disabled>
-          <!-- Les propositions : la liste est remplie par app.js à chaque lettre tapée. -->
-          <ul id="suggestions" class="suggestions" role="listbox" hidden></ul>
-        </div>
-      </div>
-      <p class="lookup-new" id="new-note" hidden>Pour un nouveau collaborateur, remplir le profil ci-dessous : le modèle donne le salaire prédit, placé dans la grille du poste.</p>
-      <p id="lookup-error" class="error lookup-error" role="alert" hidden></p>
+    <p id="lookup-error" class="error lookup-error" role="alert" hidden></p>
+    <!-- Le salarié trouvé, en une ligne : qui il est, et ce que la détection dit de lui. Son salaire et sa
+         position dans la grille sont dans la situation actuelle, plus bas. Ce bloc ne bouge pas pendant la
+         simulation. -->
+    <section class="panel today" id="today" aria-label="Ce salarié aujourd’hui" hidden>
+      <div class="tile"><p class="tile-nom" id="today-nom"></p><p id="today-id"></p></div>
+      <div class="tile"><p class="tile-titre">Résultat de la détection</p><p><span class="badge" id="today-severity"></span> <span id="today-score"></span></p></div>
+      <!-- « de la détection » : pour ne pas la confondre avec le salaire prédit de la situation cible. -->
+      <div class="tile"><p class="tile-titre">Recommandation de la détection</p><p class="reco"><span id="today-reco"></span> <span id="today-cost"></span></p></div>
+      <div class="tile"><p class="tile-titre" id="today-why">Pourquoi la détection le fait remonter</p><p class="reasons" id="today-reasons"></p></div>
     </section>
-    <section class="panel" id="today" aria-labelledby="today-title" hidden>
-      <div class="panel-head"><h2 class="panel-title" id="today-title">Ce salarié aujourd’hui</h2><span id="today-id"></span></div>
-      <dl class="today">
-        <div class="tile"><dt>Salaire brut annuel</dt><dd><span id="today-salary"></span> <small class="unit-label"></small></dd></div>
-        <div class="tile"><dt>Position dans la grille</dt><dd id="today-compa"></dd><p id="today-compa-note"></p></div>
-        <div class="tile"><dt>Résultat de la détection</dt><dd><span class="badge" id="today-severity"></span></dd><p id="today-score"></p></div>
-        <!-- « de la détection » : pour ne pas la confondre avec le salaire prédit de la situation cible. -->
-        <div class="tile"><dt>Recommandation de la détection</dt><dd class="reco" id="today-reco"></dd><p id="today-cost"></p></div>
-        <div class="tile"><dt id="today-why">Pourquoi la détection le fait remonter</dt><dd class="reasons-box"><ul class="reasons" id="today-reasons"></ul></dd><p id="today-peers"></p></div>
-      </dl>
-    </section>
-    <section class="panel" id="profile-panel" aria-labelledby="profile-title" hidden>
-      <div class="panel-head"><h2 class="panel-title" id="profile-title">Profil</h2><span id="profile-hint"></span></div>
-      <form id="profile-form" class="panel-body">
-        <!-- Le nom et le prénom du salarié cherché : un simple texte, qui ne se modifie pas. -->
-        <p class="profile-name" id="profile-name" hidden></p>
-        <div class="profile" id="profile-fields">
-          <label class="field" for="job"><span class="field-name">Métier</span><select id="job" name="job_family" required disabled><option value="">Chargement…</option></select><span class="was"></span></label>
-          <label class="field" for="niveau"><span class="field-name">Niveau</span><select id="niveau" name="niveau" required disabled><option value="">Choisir le métier</option></select><span class="was"></span></label>
-          <label class="field" for="seniority"><span class="field-name">Ancienneté (ans)</span><input id="seniority" name="seniority" type="number" min="0" step="0.1" placeholder="Ex. 6" required><span class="was"></span></label>
-        </div>
-        <!-- Le FR et l'IV mensuels du salarié, modifiables comme les autres cases : les changer construit la
-             situation cible (les autres montants se recalculent). Cachés pour un nouveau collaborateur. -->
-        <div class="profile mensuels" id="mensuels">
-          <label class="field" for="fr-mensuel"><span class="field-name">FR mensuel (MAD)</span><input id="fr-mensuel" name="fr_mensuel" type="number" min="0" step="1" placeholder="Non renseigné"><span class="was"></span></label>
-          <label class="field" for="iv-mensuel"><span class="field-name">IV mensuel (MAD)</span><input id="iv-mensuel" name="iv_mensuel" type="number" min="0" step="1" placeholder="Non renseigné"><span class="was"></span></label>
-        </div>
-        <!-- Le pied du profil n'apparaît que si des cases sont modifiées : il dit combien, et permet de revenir
-             au vrai profil. -->
-        <div class="profile-foot" id="profile-foot" hidden>
-          <span id="changed-note"></span>
-          <span class="actions"><button type="button" id="restore" class="ghost" hidden>Revenir à la situation actuelle</button></span>
-        </div>
-        <p id="form-error" class="error" role="alert" hidden></p>
-      </form>
-    </section>
-    <section class="result-area" aria-live="polite" aria-busy="false" id="result-area">
-      <div class="panel empty-state" id="empty">
-        <div class="ghost-ruler" aria-hidden="true"><i></i><i></i><b></b></div>
-        <h2 id="empty-title">La situation d’un salarié</h2>
-        <p id="empty-text">Chercher un salarié par son matricule, son nom ou son prénom : sa situation actuelle s’affiche, puis on construit sa situation cible.</p>
-      </div>
-      <div id="result" hidden>
-        <section class="panel sim" id="sim">
-          <!-- La situation actuelle : ce que dit le fichier du salarié (salaire brut, FR, IV et ce qui s'en
-               déduit). Aucune prédiction ici : son salaire est connu. Cachée pour un nouveau collaborateur. -->
-          <div id="actuelle" class="verdict actuelle" hidden>
-            <h3 class="situation">Situation actuelle</h3>
-            <p class="verdict-profile" id="actuelle-profile"></p>
-            <table class="lignes" id="actuelle-lignes"></table>
-            <p class="predicted-note" id="actuelle-note"></p>
+    <div class="travail">
+      <section class="panel profil" id="profile-panel" aria-labelledby="profile-title" hidden>
+        <div class="panel-head"><h2 class="panel-title" id="profile-title">Profil</h2></div>
+        <form id="profile-form" class="panel-body">
+          <p class="hint" id="profile-hint"></p>
+          <div class="profile" id="profile-fields">
+            <label class="field" for="job"><span class="field-name">Métier</span><select id="job" name="job_family" required disabled><option value="">Chargement…</option></select><span class="was"></span></label>
+            <label class="field" for="niveau"><span class="field-name">Niveau</span><select id="niveau" name="niveau" required disabled><option value="">Choisir le métier</option></select><span class="was"></span></label>
+            <label class="field" for="seniority"><span class="field-name">Ancienneté (ans)</span><input id="seniority" name="seniority" type="number" min="0" step="0.1" placeholder="Ex. 6" required><span class="was"></span></label>
           </div>
-          <!-- La situation cible : elle n'apparaît qu'une fois une case modifiée. Profil modifié : le salaire
-               prédit pour ce profil. Dessous, les montants recalculés avec le FR et l'IV mensuels tapés. Pour
-               un nouveau collaborateur, ce bloc porte seul le salaire prédit. -->
-          <div id="verdict" class="verdict">
-            <h3 class="situation" id="cible-title" hidden>Situation cible</h3>
-            <p class="verdict-profile" id="result-profile"></p>
-            <div id="bloc-predit">
-              <h2 id="predit-titre">Salaire prédit</h2>
-              <p class="predicted"><span id="predicted"></span> <small class="unit-label"></small></p>
-              <!-- L'étiquette : le salaire prédit est plus bas que le salaire actuel du salarié. -->
-              <p class="flag" id="flag" role="status" hidden></p>
-              <p class="predicted-note" id="predicted-note"></p>
+          <!-- Le pied du profil n'apparaît que si des cases sont modifiées : il dit combien, et permet de revenir
+               au vrai profil. -->
+          <div class="profile-foot" id="profile-foot" hidden>
+            <span id="changed-note"></span>
+            <button type="button" id="restore" class="ghost" title="Revenir à la situation actuelle" hidden>Revenir à l’actuel</button>
+          </div>
+          <p id="form-error" class="error" role="alert" hidden></p>
+        </form>
+      </section>
+      <section class="result-area" aria-live="polite" aria-busy="false" id="result-area">
+        <div class="panel empty-state" id="empty">
+          <div class="ghost-ruler" aria-hidden="true"><i></i><i></i><b></b></div>
+          <h2 id="empty-title">La situation d’un salarié</h2>
+          <p id="empty-text">Chercher un salarié par son matricule, son nom ou son prénom : sa situation actuelle s’affiche, puis on construit sa situation cible.</p>
+        </div>
+        <div id="result" hidden>
+          <section class="panel sim" id="sim">
+            <!-- La situation actuelle : ce que dit le fichier du salarié (salaire brut, FR, IV et ce qui s'en
+                 déduit). Aucune prédiction ici : son salaire est connu. Cachée pour un nouveau collaborateur. -->
+            <div id="actuelle" class="verdict actuelle" hidden>
+              <h3 class="situation">Situation actuelle</h3>
+              <p class="verdict-profile" id="actuelle-profile"></p>
+              <!-- Le grand chiffre de la situation actuelle : son salaire du fichier, en face du salaire prédit de
+                   la situation cible, pour que les deux blocs se lisent de la même façon. -->
+              <div id="actuelle-bloc">
+                <h2>Salaire actuel</h2>
+                <p class="predicted"><span id="actuelle-salaire"></span> <small class="unit-label"></small></p>
+                <p class="predicted-note" id="actuelle-note"></p>
+              </div>
+              <table class="lignes" id="actuelle-lignes"></table>
             </div>
-            <table class="lignes" id="cible-lignes" hidden></table>
-            <p class="predicted-note" id="cible-note" hidden></p>
-          </div>
-          <div id="ruler-card" class="ruler-card">
-            <div class="ruler" id="ruler"></div>
-            <ul class="legend" id="legend">
-              <li id="key-target"><i class="key target"></i><span>Salaire prédit</span></li>
-              <li id="key-real"><i class="key real"></i>Salaire actuel</li>
-              <li id="key-range"><i class="key range"></i>Fourchette habituelle pour ce profil</li>
-              <li><i class="key band"></i>Grille du poste, du Min au Max</li>
-            </ul>
-          </div>
-        </section>
-      </div>
-    </section>
+            <!-- La situation cible : elle n'apparaît qu'une fois une case du profil modifiée. Le salaire prédit pour
+                 ce profil, puis les montants, avec le FR et l'IV mensuels modifiables ici (ils ne font pas partie
+                 du profil). Pour un nouveau collaborateur, ce bloc porte seul le salaire prédit. -->
+            <div id="verdict" class="verdict">
+              <h3 class="situation" id="cible-title" hidden>Situation cible</h3>
+              <p class="verdict-profile" id="result-profile"></p>
+              <div id="bloc-predit">
+                <h2 id="predit-titre">Salaire prédit</h2>
+                <p class="predicted"><span id="predicted"></span> <small class="unit-label"></small></p>
+                <!-- L'étiquette : le salaire prédit est plus bas que le salaire actuel du salarié. -->
+                <p class="flag" id="flag" role="status" hidden></p>
+                <p class="predicted-note" id="predicted-note"></p>
+              </div>
+              <table class="lignes" id="cible-lignes" hidden></table>
+              <p class="predicted-note" id="cible-note" hidden></p>
+            </div>
+            <div id="ruler-card" class="ruler-card">
+              <div class="ruler" id="ruler"></div>
+              <ul class="legend" id="legend">
+                <li id="key-target"><i class="key target"></i><span>Salaire prédit</span></li>
+                <li id="key-real"><i class="key real"></i>Salaire actuel</li>
+                <li id="key-range"><i class="key range"></i>Fourchette habituelle pour ce profil</li>
+                <li><i class="key band"></i>Grille du poste, du Min au Max</li>
+              </ul>
+            </div>
+            <!-- Nouveau collaborateur : ses montants en six cartes, sous le salaire prédit et la figure. Les
+                 cartes FR et IV se remplissent ; les autres se recalculent. Remplies par app.js. -->
+            <div class="tuiles" id="tuiles" hidden></div>
+          </section>
+        </div>
+      </section>
+    </div>
     <footer id="source-note" hidden></footer>
   </main>
 </body>

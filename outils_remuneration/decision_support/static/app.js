@@ -24,9 +24,6 @@ const signe = value => (value > 0 ? '+' : value < 0 ? '−' : '') + fmt(Math.abs
 const node = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
 // Les cases du profil : tout ce qui porte un nom dans le formulaire.
 const champs = () => [...form.elements].filter(e => e.name);
-// Les deux cases du FR et de l'IV mensuels : elles changent les montants de la situation cible, pas le profil
-// lu par le modèle. Les modifier ne demande donc pas de salaire prédit.
-const MENSUELS = ['fr_mensuel', 'iv_mensuel'];
 function resetResult() {
   revision++;
   if (controller) controller.abort();
@@ -83,9 +80,9 @@ function marquer() {
   }
   $('restore').hidden = $('profile-foot').hidden = !nombre;
   $('changed-note').textContent = !nombre ? ''
-    : `${nombre} ${nombre > 1 ? 'cases modifiées' : 'case modifiée'}, en jaune : c’est la situation cible. La valeur actuelle reste écrite dessous.`;
-  $('profile-hint').textContent = vrai ? 'Modifier une case pour construire la situation cible : le salaire prédit pour ce profil se calcule dès qu’elle est validée'
-    : 'Le salaire prédit se refait dès qu’une case est validée';
+    : `${nombre} ${nombre > 1 ? 'cases modifiées' : 'case modifiée'}`;
+  $('profile-hint').textContent = vrai ? 'Modifier une case : la situation cible apparaît à droite, avec le salaire prédit pour ce profil.'
+    : 'Le salaire prédit se refait dès qu’une case est validée.';
   return nombre;
 }
 // Écrit la valeur d'une case comme on la lit : un nombre avec sa virgule, « non renseigné » s'il n'y a rien.
@@ -184,78 +181,136 @@ let cellules = {}, cibleSim = null, revisionCible = 0;
 function renderActuelle() {
   const a = salarie.actuelle, table = $('actuelle-lignes');
   $('actuelle-profile').textContent = ligneProfil(salarie.profile);
+  $('actuelle-salaire').textContent = mad(salarie.salary);
+  $('actuelle-note').textContent = salarie.compa == null ? 'Pas de grille pour ce métier et ce niveau.'
+    : `Position dans la grille : ${fmt(salarie.compa)} (milieu de la grille : ${madU(salarie.mid)}).`;
   table.replaceChildren(...LIGNES.map(([cle, nom]) => {
     const manque = (cle === 'fr_mensuel' && !salarie.fr_renseigne) || (cle === 'iv_mensuel' && !salarie.iv_renseigne);
     const tr = document.createElement('tr');
     tr.append(node('th', nom), node('td', manque ? 'Non renseigné' : madU(a[cle])));
     return tr;
   }));
-  const manquants = [!salarie.fr_renseigne && 'le FR', !salarie.iv_renseigne && 'l’IV'].filter(Boolean);
-  $('actuelle-note').textContent = manquants.length
-    ? `${manquants.join(' et ')} mensuel ${manquants.length > 1 ? 'ne sont pas renseignés' : 'n’est pas renseigné'} dans le fichier : ${manquants.length > 1 ? 'ils comptent' : 'il compte'} pour 0 dans les calculs.`.replace(/^./, c => c.toUpperCase())
-    : '';
 }
-// Construit le tableau de la situation cible pour le salarié cherché : une ligne par montant. Les montants se
-// recalculent quand on change une case du profil (le FR, l'IV ou une case lue par le modèle).
-function construireCible() {
+// Construit le tableau de la situation cible : une ligne par montant, avec une case à modifier pour le FR et
+// pour l'IV mensuels. Ces deux cases ne font pas partie du profil : on les change dans la situation cible, et
+// les autres montants se recalculent. Pour un salarié, elles partent des valeurs du fichier ; pour un nouveau
+// collaborateur, elles partent vides.
+// Une case pour le FR ou l'IV mensuel : vide au départ pour un nouveau collaborateur, la valeur du fichier
+// pour un salarié. Elle recalcule les montants quand on la valide.
+function caseMensuelle(cle, nom) {
+  const entree = document.createElement('input');
+  Object.assign(entree, {type: 'number', min: 0, step: 1, id: 'cible-' + cle, placeholder: 'Non renseigné',
+    value: salarie && salarie[cle === 'fr_mensuel' ? 'fr_renseigne' : 'iv_renseigne'] ? salarie.actuelle[cle] : ''});
+  entree.setAttribute('aria-label', nom + ', en MAD');
+  entree.addEventListener('change', majCible);
+  return entree;
+}
+// Les six cartes du nouveau collaborateur, dans l'ordre de lecture. Le FR et l'IV annuels s'écrivent sous
+// leur carte mensuelle (« soit 24 000 MAD par an »), plutôt que dans deux cartes de plus.
+const TUILES = [
+  {cle: 'brut', nom: 'Salaire brut annuel', note: 'Le salaire prédit pour ce profil'},
+  {cle: 'fr_mensuel', nom: 'FR mensuel', annuel: 'fr_annuel'},
+  {cle: 'iv_mensuel', nom: 'IV mensuel', annuel: 'iv_annuel'},
+  {cle: 'reference', nom: 'Salaire annuel de référence', note: 'Brut + FR et IV annuels'},
+  {cle: 'net_mensuel', nom: 'Salaire net mensuel', note: 'Calcul provisoire'},
+  {cle: 'net_global', nom: 'Salaire net mensuel global', note: 'Net + FR et IV mensuels'}];
+function construireTuiles() {
   cellules = {};
+  // Une seule présentation à la fois : le tableau du mode salarié est vidé (ses cases FR / IV ont les mêmes noms).
+  $('cible-lignes').replaceChildren();
+  $('tuiles').replaceChildren(...TUILES.map(t => {
+    const carte = node('div', '', 'tuile' + (t.annuel ? ' a-saisir' : '')), valeur = node('div', '', 'tuile-valeur');
+    const note = node('p', t.note || '', 'tuile-note'), montant = node('span', '', 'montant');
+    let entree = null;
+    if (t.annuel) {
+      entree = caseMensuelle(t.cle, t.nom);
+      valeur.append(entree, node('span', 'MAD / mois', 'tuile-unite'));
+      // L'équivalent annuel, sous la case : recalculé avec les autres montants.
+      const annuel = node('span', '');
+      note.append(annuel);
+      cellules[t.annuel] = {tr: annuel, montant: annuel, delta: node('small', ''), entree: null, format: v => `Soit ${madU(v)} par an`};
+    } else {
+      valeur.append(montant);
+    }
+    carte.append(node('p', t.nom, 'tuile-nom'), valeur, note);
+    cellules[t.cle] = {tr: carte, montant, delta: node('small', ''), entree};
+    return carte;
+  }));
+}
+function construireCible() {
+  // Nouveau collaborateur : des cartes. Salarié : le tableau, aligné ligne à ligne sur la situation actuelle.
+  if (mode === 'nouveau') return construireTuiles();
+  cellules = {};
+  $('tuiles').replaceChildren();
   $('cible-lignes').replaceChildren(...LIGNES.map(([cle, nom]) => {
     const tr = document.createElement('tr'), td = document.createElement('td');
+    const entree = cle === 'fr_mensuel' || cle === 'iv_mensuel' ? caseMensuelle(cle, nom + ' de la situation cible') : null;
     const delta = node('small', '', 'delta'), montant = node('span', '', 'montant');
-    td.append(montant, delta);
-    cellules[cle] = {tr, montant, delta};
+    // L'écart (ou « Actuel : ... » pour une case) s'écrit devant le montant, sur la même ligne.
+    td.append(delta, entree || montant);
+    cellules[cle] = {tr, montant, delta, entree};
     tr.append(node('th', nom), td);
     return tr;
   }));
 }
 // Recalcule les montants de la situation cible à partir du salaire brut de la cible (le salaire prédit si le
-// profil est modifié, sinon le salaire actuel) et du FR / IV mensuels du profil. Le serveur fait un calcul
-// banal pour l'instant (voir calcul_simple dans engine.py). Les lignes qui changent par rapport à la
-// situation actuelle passent en jaune, avec l'écart écrit dessous.
+// profil est modifié, sinon le salaire actuel) et du FR / IV mensuels tapés dans la situation cible. Le
+// serveur fait un calcul banal pour l'instant (voir calcul_simple dans engine.py). Pour un salarié, les lignes
+// qui changent par rapport à la situation actuelle passent en jaune, avec l'écart écrit devant. Pour un
+// nouveau collaborateur, il n'y a pas de situation actuelle : les montants s'écrivent, sans écart.
 async function majCible() {
-  if (!salarie) return;
-  const numero = ++revisionCible, brut = predit && predit.predicted != null ? predit.predicted : salarie.salary;
+  const predite = predit && predit.predicted != null ? predit.predicted : null;
+  if (!salarie && predite == null) return;
+  const numero = ++revisionCible, brut = predite != null ? predite : salarie.salary;
   $('cible-note').hidden = true;
   try {
-    cibleSim = await demander('/api/simuler', {brut, fr_mensuel: form.elements.fr_mensuel.value, iv_mensuel: form.elements.iv_mensuel.value});
+    cibleSim = await demander('/api/simuler', {brut, fr_mensuel: cellules.fr_mensuel.entree.value, iv_mensuel: cellules.iv_mensuel.entree.value});
   } catch (error) {
     if (numero === revisionCible) { $('cible-note').textContent = error.message; $('cible-note').hidden = false; }
     return;
   }
   if (numero !== revisionCible) return;
-  const actuelle = salarie.actuelle;
+  const actuelle = salarie ? salarie.actuelle : null;
   for (const [cle] of LIGNES) {
-    const c = cellules[cle], change = cibleSim[cle] !== actuelle[cle], ecart = cibleSim[cle] - actuelle[cle];
-    c.montant.textContent = madU(cibleSim[cle]);
+    const c = cellules[cle], change = !!actuelle && cibleSim[cle] !== actuelle[cle], ecart = actuelle ? cibleSim[cle] - actuelle[cle] : 0;
+    // Les cases FR et IV gardent ce qui est tapé (une case vide reste vide) ; les autres lignes s'écrivent.
+    if (!c.entree) c.montant.textContent = c.format ? c.format(cibleSim[cle]) : madU(cibleSim[cle]);
     c.tr.classList.toggle('changed', change);
     // L'écart se lit en pourcentage de la valeur actuelle. Si elle vaut 0, un pourcentage n'a pas de sens :
-    // l'écart s'écrit alors en MAD.
-    c.delta.textContent = !change ? '' : actuelle[cle] ? `${signe(ecart / actuelle[cle] * 100)} %` : `${signeMad(ecart)} MAD`;
+    // l'écart s'écrit alors en MAD. Sous les cases FR et IV : la valeur actuelle.
+    c.delta.textContent = !change ? '' : c.entree ? `Actuel : ${madU(actuelle[cle])}`
+      : actuelle[cle] ? `${signe(ecart / actuelle[cle] * 100)} %` : `${signeMad(ecart)} MAD`;
   }
 }
 
 // ---------- Le résultat ----------
-// Pour un nouveau collaborateur : un seul bloc, le salaire prédit, et la figure.
+// Pour un nouveau collaborateur : à gauche le salaire prédit et ses montants (brut, FR et IV à saisir,
+// référence, net), présentés comme une situation cible ; à droite la figure. Les deux modes se lisent ainsi
+// de la même façon.
 function renderNouveau(data) {
   const {profile, band, regression: r} = data;
   $('empty').hidden = true;
   $('result').hidden = false;
   $('result').classList.remove('stale');
   $('sim').classList.remove('deux', 'seule');
-  $('actuelle').hidden = $('cible-title').hidden = $('cible-lignes').hidden = $('cible-note').hidden = true;
-  $('verdict').hidden = $('bloc-predit').hidden = false;
+  $('sim').classList.add('nouveau');
+  $('actuelle').hidden = $('cible-note').hidden = $('cible-lignes').hidden = true;
+  $('verdict').hidden = $('bloc-predit').hidden = $('cible-title').hidden = false;
+  $('cible-title').textContent = 'Nouveau collaborateur';
+  // Les montants n'ont de sens qu'avec un salaire prédit.
+  $('tuiles').hidden = r.predicted == null;
   $('verdict').className = 'verdict' + (r.predicted == null ? ' insufficient' : '');
   $('result-profile').textContent = ligneProfil(profile);
   $('predicted').textContent = r.predicted == null ? '—' : mad(r.predicted);
   $('predicted-note').textContent = notePredit(r);
   $('flag').hidden = true;
   renderRuler(band, r, null);
+  majCible();
 }
 // Pour un salarié : à gauche la situation actuelle (le fichier). Tant que rien n'est modifié, c'est tout :
-// pas de situation cible, pas de figure. Une case modifiée fait apparaître la situation cible à droite :
-// - le FR ou l'IV seulement : les montants recalculés, le salaire brut reste l'actuel ;
-// - une case du profil : en plus, le salaire prédit pour ce profil (il devient le brut de la cible), son
-//   étiquette s'il est plus bas que le salaire actuel, et la figure dessous.
+// pas de situation cible, pas de figure. Une case du profil modifiée fait apparaître la situation cible à
+// droite : le salaire prédit pour ce profil (il devient le brut de la cible), son étiquette s'il est plus bas
+// que le salaire actuel, les montants avec le FR et l'IV modifiables, et la figure dessous.
 // data : la réponse du modèle (profil modifié), sinon null. message : ce qu'il faut dire à la place du salaire
 // prédit quand le profil modifié n'est pas complet. modifiees : le nombre de cases modifiées.
 function renderSalarie(data, message, modifiees) {
@@ -264,11 +319,14 @@ function renderSalarie(data, message, modifiees) {
   $('result').hidden = false;
   $('result').classList.remove('stale');
   $('sim').classList.add('deux');
+  $('sim').classList.remove('nouveau');
+  $('tuiles').hidden = true;
   $('actuelle').hidden = false;
   renderActuelle();
   $('verdict').hidden = !modifiees;
   $('sim').classList.toggle('seule', !modifiees);
   $('cible-title').hidden = $('cible-lignes').hidden = false;
+  $('cible-title').textContent = 'Situation cible';
   $('bloc-predit').hidden = !(r || message);
   $('verdict').className = 'verdict' + (r && r.predicted != null ? '' : ' insufficient');
   $('result-profile').textContent = ligneProfil(data ? data.profile : salarie.profile);
@@ -298,9 +356,7 @@ async function calculer() {
   if (mode === 'salarie') {
     if (!salarie) return;
     predit = null;
-    // Seules les cases lues par le modèle demandent un salaire prédit ; le FR et l'IV, non.
-    const profilModifie = champs().some(c => !MENSUELS.includes(c.name) && !pareil(c, vrai[c.name]));
-    if (!profilModifie) return renderSalarie(null, null, modifiees);
+    if (!modifiees) return renderSalarie(null, null, 0);
     if (!form.checkValidity()) return renderSalarie(null, 'Remplir les cases vides du profil pour obtenir un salaire prédit.', modifiees);
   } else if (!form.checkValidity()) {
     return resetResult();
@@ -310,7 +366,7 @@ async function calculer() {
   try {
     const data = await demander('/api/analyze', Object.fromEntries(new FormData(form).entries()), controller.signal);
     if (requestRevision !== revision) return;
-    if (mode === 'nouveau') renderNouveau(data);
+    if (mode === 'nouveau') { predit = data.regression; renderNouveau(data); }
     else { predit = data.regression; renderSalarie(data, null, modifiees); }
   } catch (error) {
     if (error.name !== 'AbortError' && requestRevision === revision) {
@@ -329,20 +385,17 @@ const BADGES = {Critical: 'critical', Major: 'major', Minor: 'minor', Info: 'inf
 function renderToday(s) {
   const d = s.detection;
   $('today').hidden = false;
-  // Le nom du salarié, en simple texte au-dessus de son profil. Rien si le fichier ne le donne pas.
-  $('profile-name').textContent = s.nom || '';
-  $('profile-name').hidden = !s.nom;
-  $('today-id').textContent = [s.nom, s.matricule, s.profile.job_family, `Niveau ${s.profile.niveau}`, s.entite].filter(Boolean).join(' · ') + ' — ne change pas pendant la simulation';
-  $('today-salary').textContent = mad(s.salary);
-  $('today-compa').textContent = s.compa == null ? '—' : fmt(s.compa);
-  $('today-compa-note').textContent = s.mid == null ? 'Pas de grille pour ce métier et ce niveau.' : `Salaire ÷ milieu de la grille (${madU(s.mid)})`;
+  // Qui il est : son nom (ou son matricule si le fichier ne donne pas de nom), puis matricule, métier, niveau
+  // et entité. Son salaire et sa position dans la grille sont dans la situation actuelle.
+  $('today-nom').textContent = s.nom || s.matricule;
+  $('today-id').textContent = [s.nom && s.matricule, s.profile.job_family, `Niveau ${s.profile.niveau}`, s.entite].filter(Boolean).join(' · ');
   $('today-severity').className = 'badge ' + (d ? BADGES[d.severity] || 'info' : 'none');
   $('today-severity').textContent = d ? d.label : s.detection_loading ? 'En cours de chargement' : 'Indisponible';
-  $('today-score').textContent = d ? (d.score == null ? '' : `Score de ${fmt(d.score)} sur 100`)
-    : s.detection_loading ? 'La détection finit de se charger : rechercher à nouveau dans quelques secondes.'
-    : 'Pas de résultat de la détection pour ce matricule : la relancer.';
+  $('today-score').textContent = d ? (d.score == null ? '' : `score ${fmt(d.score)} / 100`)
+    : s.detection_loading ? 'chargement, relancer la recherche dans un instant'
+    : 'pas de résultat : relancer la détection';
   $('today-reco').textContent = d && d.reco ? d.reco : d ? 'Aucune' : '—';
-  $('today-cost').textContent = d && d.cost != null ? `Coût : ${mad(d.cost)} ${meta.unit}` : '';
+  $('today-cost').textContent = d && d.cost != null ? `(coût : ${madU(d.cost)} par an)` : '';
   // Le titre de la dernière case dépend du résultat. Un salarié « Info » ou payé au-dessus du Max ne
   // remonte pas : la détection ne demande rien pour lui. La case dit alors seulement ce qu'elle a relevé.
   $('today-why').textContent = d && ['Critical', 'Major', 'Minor'].includes(d.severity)
@@ -351,9 +404,12 @@ function renderToday(s) {
   const raisons = !d ? [] : d.reasons.length ? d.reasons
     : d.severity === 'Outlier positif' ? ['Payé au-dessus du Max de sa grille : ce n’est pas une anomalie.']
     : ['Rien à signaler.'];
-  $('today-reasons').replaceChildren(...raisons.map(r => node('li', r)));
-  $('today-peers').textContent = d && d.peers != null && d.peer_median != null
+  // Les collègues comparables (combien, et la médiane de leurs salaires) : dans l'info-bulle des raisons, au
+  // survol, pour que le bandeau tienne sur deux lignes.
+  const collegues = d && d.peers != null && d.peer_median != null
     ? `${fmt(d.peers)} collègues comparables, médiane de leurs salaires : ${madU(d.peer_median)}` : '';
+  $('today-reasons').textContent = raisons.join(' · ');
+  $('today-reasons').title = [raisons.join('\n'), collegues].filter(Boolean).join('\n\n');
 }
 
 // ---------- Le choix du salarié ----------
@@ -368,8 +424,7 @@ async function charger(matricule) {
     if (!(s.profile.job_family in meta.jobs)) throw new Error(`Pas de grille pour le métier de ce salarié (${s.profile.job_family}).`);
     salarie = s; predit = null;
     $('profile-panel').hidden = false;
-    // Le FR et l'IV mensuels du fichier remplissent leurs cases ; vides s'ils ne sont pas renseignés.
-    remplir({...s.profile, fr_mensuel: s.fr_renseigne ? s.actuelle.fr_mensuel : '', iv_mensuel: s.iv_renseigne ? s.actuelle.iv_mensuel : ''});
+    remplir(s.profile);
     // Le vrai profil est relu dans le formulaire : il est ainsi écrit comme les cases l'écrivent.
     vrai = Object.fromEntries(champs().map(c => [c.name, c.value]));
     $('recherche').value = [s.matricule, s.nom].filter(Boolean).join(' — ');
@@ -460,12 +515,13 @@ function choisirMode(nouveauMode) {
   $('recherche').value = ''; $('lookup-error').hidden = true;
   form.reset();
   if (meta) updateNiveaux();
+  // Le tableau des montants repart de zéro (FR et IV vides pour un nouveau collaborateur).
+  construireCible();
   $('lookup-box').hidden = mode !== 'salarie';
   $('new-note').hidden = mode !== 'nouveau';
-  $('mensuels').hidden = mode !== 'salarie';
   // Un salarié : le profil n'apparaît qu'une fois le salarié trouvé. Un nouveau collaborateur : tout de suite.
   $('profile-panel').hidden = mode === 'salarie';
-  $('today').hidden = $('profile-name').hidden = true;
+  $('today').hidden = true;
   $('empty-title').textContent = mode === 'salarie' ? 'La situation d’un salarié' : 'Le salaire prédit pour un nouveau collaborateur';
   $('empty-text').textContent = mode === 'salarie'
     ? 'Chercher un salarié par son matricule, son nom ou son prénom : sa situation actuelle s’affiche, puis on construit sa situation cible.'
