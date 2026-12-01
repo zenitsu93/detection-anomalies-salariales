@@ -102,6 +102,8 @@ h1 { font-size: 22px; font-weight: 600; }
 
 /* ---------- Le profil ---------- */
 /* Toutes les cases sur une ligne ; elles passent à la ligne d'elles-mêmes sur un écran étroit. */
+/* Le FR et l'IV mensuels : une deuxième ligne de cases, sous le profil, de la largeur d'une case. */
+.profile.mensuels { margin-top: 4px; grid-template-columns: repeat(auto-fill, minmax(112px, 180px)); }
 .profile-name { margin: 0 0 12px; font-size: 15px; font-weight: 600; color: var(--ink); }
 .profile { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 12px; }
 .field-name { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; padding: 0; white-space: nowrap; }
@@ -154,6 +156,9 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .sim.deux { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .sim.deux .ruler-card { grid-column: 1 / -1; border-top: 1px solid var(--line-soft); }
 .sim.deux #verdict { border-right: 0; }
+/* Rien de modifié : la situation actuelle seule, sur la moitié gauche, sans moitié droite vide. */
+.sim.seule { display: block; max-width: 50%; }
+.sim.seule .actuelle { border-right: 0; }
 /* Le titre de chaque situation. Le trait de gauche est gris pour la situation actuelle, vert pour la
    cible : c'est elle qu'on étudie. */
 .situation { margin-bottom: 8px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: var(--ink); }
@@ -223,6 +228,7 @@ footer { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--line);
   main { padding: 16px; }
   .page-head { flex-direction: column; align-items: flex-start; }
   .today, .sim, .sim.deux { grid-template-columns: 1fr; }
+  .sim.seule { max-width: none; }
   .tile, .verdict { border-right: 0; border-bottom: 1px solid var(--line-soft); }
   .predicted { font-size: 28px; }
 }
