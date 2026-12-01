@@ -172,6 +172,8 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .tuile { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 10px 14px; background: var(--panel-head); border: 1px solid var(--line-soft); border-radius: 6px; }
 /* Les cartes FR et IV se remplissent : un trait or à gauche les distingue. */
 .tuile.a-saisir { border-left: 3px solid var(--brand); }
+/* Une carte que le FR ou l'IV tapé changerait (pas encore calculé) : en jaune. */
+.tuile.changed { background: var(--brand-soft); }
 .tuile-nom { font-size: 12px; font-weight: 600; color: var(--muted); }
 .tuile-valeur { display: flex; align-items: baseline; gap: 6px; font-size: min(20px + var(--gain) * .02, 24px); font-weight: 600; color: var(--ink); }
 .tuile-unite { font-size: 12px; font-weight: 400; color: var(--faint); }
