@@ -432,11 +432,11 @@ class DecisionEngine:
         table["cle"] = (table.matricule + " " + table.nom).map(sans_accent)
         return table
 
-    def matricules(self, texte, limite=8):
+    def matricules(self, texte, limite=50):
         """Les salariés à proposer pendant la frappe : ceux dont le matricule, le nom ou le prénom contient
         le texte tapé, sans tenir compte des majuscules ni des accents. Ceux dont le matricule commence par
         ce texte passent en premier, puis l'ordre alphabétique. Pourquoi « contient » : taper « 45 » suffit
-        pour se voir proposer Mat00045. Pourquoi limite : la page n'affiche qu'une courte liste, inutile
+        pour se voir proposer Mat00045. Pourquoi limite : la liste de la page défile, mais inutile
         d'en envoyer des milliers. Chaque proposition : matricule, nom (vide si le fichier ne le donne
         pas) et « métier · niveau », pour reconnaître la bonne personne."""
         cle = sans_accent(key(texte))

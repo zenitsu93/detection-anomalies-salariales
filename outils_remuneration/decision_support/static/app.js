@@ -17,6 +17,8 @@ const fmt = value => value == null ? 'Indisponible' : new Intl.NumberFormat('fr-
 // Un salaire s'écrit en MAD entiers, sans virgule : « 128 730 ».
 const mad = value => value == null ? 'Indisponible' : new Intl.NumberFormat('fr-FR', {maximumFractionDigits: 0}).format(value);
 // Un écart s'écrit avec son signe : « +20 700 » ou « −62 770 ».
+// Un montant avec son unité, dans les tableaux : « 128 730 MAD ».
+const madU = value => mad(value) + ' MAD';
 const signeMad = value => (value > 0 ? '+' : value < 0 ? '−' : '') + mad(Math.abs(value));
 const signe = value => (value > 0 ? '+' : value < 0 ? '−' : '') + fmt(Math.abs(value));
 const node = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
@@ -182,13 +184,13 @@ function renderActuelle() {
   table.replaceChildren(...LIGNES.map(([cle, nom]) => {
     const manque = (cle === 'fr_mensuel' && !salarie.fr_renseigne) || (cle === 'iv_mensuel' && !salarie.iv_renseigne);
     const tr = document.createElement('tr');
-    tr.append(node('th', nom), node('td', manque ? 'Non renseigné' : mad(a[cle])));
+    tr.append(node('th', nom), node('td', manque ? 'Non renseigné' : madU(a[cle])));
     return tr;
   }));
   const manquants = [!salarie.fr_renseigne && 'le FR', !salarie.iv_renseigne && 'l’IV'].filter(Boolean);
   $('actuelle-note').textContent = manquants.length
-    ? `Montants en MAD. ${manquants.join(' et ')} mensuel ${manquants.length > 1 ? 'ne sont pas renseignés' : 'n’est pas renseigné'} dans le fichier : ${manquants.length > 1 ? 'ils comptent' : 'il compte'} pour 0 dans les calculs.`
-    : 'Montants en MAD.';
+    ? `${manquants.join(' et ')} mensuel ${manquants.length > 1 ? 'ne sont pas renseignés' : 'n’est pas renseigné'} dans le fichier : ${manquants.length > 1 ? 'ils comptent' : 'il compte'} pour 0 dans les calculs.`.replace(/^./, c => c.toUpperCase())
+    : '';
 }
 // Construit le tableau de la situation cible pour le salarié cherché : une ligne par montant, avec une
 // case à modifier pour le FR et pour l'IV mensuels. Les autres lignes se recalculent toutes seules.
@@ -230,9 +232,13 @@ async function majCible() {
   for (const [cle] of LIGNES) {
     const c = cellules[cle], change = cibleSim[cle] !== actuelle[cle];
     // Les cases FR et IV gardent ce qui est tapé (une case vide reste vide) ; les autres lignes s'écrivent.
-    if (!c.entree) c.montant.textContent = mad(cibleSim[cle]);
+    if (!c.entree) c.montant.textContent = madU(cibleSim[cle]);
     c.tr.classList.toggle('changed', change);
-    c.delta.textContent = !change ? '' : c.entree ? `Actuel : ${mad(actuelle[cle])}` : signeMad(cibleSim[cle] - actuelle[cle]);
+    // L'écart se lit en pourcentage de la valeur actuelle. Si elle vaut 0, un pourcentage n'a pas de sens :
+    // l'écart s'écrit alors en MAD.
+    const ecart = cibleSim[cle] - actuelle[cle];
+    c.delta.textContent = !change ? '' : c.entree ? `Actuel : ${madU(actuelle[cle])}`
+      : actuelle[cle] ? `${signe(ecart / actuelle[cle] * 100)} %` : `${signeMad(ecart)} MAD`;
   }
 }
 
@@ -377,7 +383,7 @@ async function charger(matricule) {
   }
 }
 // Les propositions pendant la frappe : à chaque lettre tapée, le serveur renvoie les salariés dont le
-// matricule, le nom ou le prénom contient ce texte (8 au plus), et la page les affiche sous la case, chacun
+// matricule, le nom ou le prénom contient ce texte (50 au plus, la liste défile), et la page les affiche sous la case, chacun
 // avec son nom et son métier pour reconnaître la bonne personne. Un clic, ou les flèches puis Entrée, ouvre
 // sa fiche : pas de bouton « Chercher ».
 // Pourquoi demander au serveur à chaque lettre plutôt que charger tous les salariés à l'ouverture : avec des
@@ -391,6 +397,8 @@ function fermer() {
 function activer(i) {
   actif = (i + propositions.length) % propositions.length;
   [...$('suggestions').children].forEach((li, n) => li.classList.toggle('actif', n === actif));
+  // Avec les flèches, la liste défile pour garder la proposition choisie visible.
+  $('suggestions').children[actif].scrollIntoView({block: 'nearest'});
   $('recherche').setAttribute('aria-activedescendant', 'proposition-' + actif);
 }
 function proposer(items) {

@@ -68,7 +68,7 @@ h1 { font-size: 22px; font-weight: 600; }
 .lookup { padding: 16px; }
 .lookup .field { margin: 0; }
 .search { position: relative; max-width: 460px; }
-.suggestions { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 4px 0; list-style: none; background: var(--panel); border: 1px solid #c4c9cf; border-radius: var(--radius); box-shadow: 0 6px 18px rgba(31, 35, 40, .14); }
+.suggestions { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 4px 0; list-style: none; background: var(--panel); border: 1px solid #c4c9cf; border-radius: var(--radius); max-height: 340px; overflow-y: auto; box-shadow: 0 6px 18px rgba(31, 35, 40, .14); }
 .suggestions li { display: grid; grid-template-columns: 92px minmax(0, 1fr); column-gap: 10px; padding: 6px 12px; cursor: pointer; }
 .suggestions li.actif, .suggestions li:hover { background: var(--brand-soft); }
 .prop-nom { font-weight: 600; }
