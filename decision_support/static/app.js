@@ -158,16 +158,19 @@ const notePredit = r => r.predicted != null ? `Fourchette habituelle pour ce pro
   : !r.available ? 'Le modèle n’a pas pu apprendre sur les fichiers chargés.'
   : r.missing.length ? `À renseigner : ${r.missing.join(', ')}.`
   : 'Pas de grille ou de marché exploitable pour ce métier et ce niveau.';
-// L'étiquette « Prédiction inférieure au salaire actuel » : elle s'affiche sous le salaire prédit de la
-// situation cible quand il est plus bas que le salaire actuel du salarié. Rien pour un nouveau collaborateur,
+// Le salaire prédit est-il plus bas que le salaire actuel du salarié ? Jamais pour un nouveau collaborateur,
 // qui n'a pas de salaire actuel.
+const predictionPlusBasse = r => !!salarie && r && r.predicted != null && r.predicted < salarie.salary;
+// Le salaire retenu pour la situation cible (demande du 01/12/2026) : on ne baisse pas un salaire. Si le salaire
+// prédit est plus bas que l'actuel, on garde l'actuel ; sinon, c'est le salaire prédit.
+const salaireRetenu = r => predictionPlusBasse(r) ? salarie.salary : r.predicted;
+// Sous le grand chiffre de la situation cible, quand le salaire prédit est plus bas que l'actuel : la
+// prédiction écrite en petit, barrée en rouge, et la raison pour laquelle elle n'est pas retenue.
 function renderFlag(r) {
-  const bas = !!salarie && r.predicted != null && r.predicted < salarie.salary;
+  const bas = predictionPlusBasse(r);
   $('flag').hidden = !bas;
-  if (bas) {
-    const ecart = r.predicted - salarie.salary;
-    $('flag').textContent = `Prédiction inférieure au salaire actuel : ${mad(r.predicted)} contre ${mad(salarie.salary)} MAD (${signeMad(ecart)}, ${signe(ecart / salarie.salary * 100)} %)`;
-  }
+  $('predit-titre').textContent = bas ? 'Salaire retenu' : 'Salaire prédit';
+  if (bas) $('flag').replaceChildren(node('s', madU(r.predicted), 'barre'), ' prédit, plus bas que le salaire actuel : le salaire actuel est gardé.');
 }
 
 // ---------- Les montants de la situation actuelle et de la situation cible ----------
@@ -266,7 +269,8 @@ const TOUCHES = {fr_mensuel: ['fr_mensuel', 'fr_annuel', 'reference', 'net_globa
 async function majCible() {
   const predite = predit && predit.predicted != null ? predit.predicted : null;
   if (!salarie && predite == null) return;
-  const numero = ++revisionCible, brut = predite != null ? predite : salarie.salary;
+  // Le salaire brut de la cible : le salaire retenu (jamais plus bas que l'actuel pour un salarié).
+  const numero = ++revisionCible, brut = predite != null ? salaireRetenu(predit) : salarie.salary;
   // Le FR et l'IV de départ : ceux du fichier pour un salarié, rien pour un nouveau collaborateur.
   const depart = cle => salarie && salarie[cle === 'fr_mensuel' ? 'fr_renseigne' : 'iv_renseigne'] ? salarie.actuelle[cle] : null;
   // Les montants que le FR ou l'IV tapé toucherait : ceux de la case dont la valeur a changé.
@@ -321,6 +325,7 @@ function renderNouveau(data) {
   $('predicted').textContent = r.predicted == null ? '—' : mad(r.predicted);
   $('predicted-note').textContent = notePredit(r);
   $('flag').hidden = true;
+  $('predit-titre').textContent = 'Salaire prédit';
   renderRuler(band, r, null);
   majCible();
 }
@@ -347,7 +352,8 @@ function renderSalarie(data, message, modifiees) {
   $('bloc-predit').hidden = !(r || message);
   $('verdict').className = 'verdict' + (r && r.predicted != null ? '' : ' insufficient');
   $('result-profile').textContent = ligneProfil(data ? data.profile : salarie.profile);
-  $('predicted').textContent = r && r.predicted != null ? mad(r.predicted) : '—';
+  // Le grand chiffre : le salaire retenu (le salaire actuel si la prédiction est plus basse).
+  $('predicted').textContent = r && r.predicted != null ? mad(salaireRetenu(r)) : '—';
   $('predicted-note').textContent = r ? notePredit(r) : message || '';
   renderFlag(r || {});
   // La figure n'a de sens qu'avec un salaire prédit à placer dans la grille.
