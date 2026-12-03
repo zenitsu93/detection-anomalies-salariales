@@ -91,7 +91,7 @@
               <!-- Le grand chiffre de la situation actuelle : son salaire du fichier, en face du salaire prédit de
                    la situation cible, pour que les deux blocs se lisent de la même façon. -->
               <div id="actuelle-bloc">
-                <h2>Salaire actuel</h2>
+                <h2>Salaire brut annuel</h2>
                 <p class="predicted"><span id="actuelle-salaire"></span> <small class="unit-label"></small></p>
                 <p class="predicted-note" id="actuelle-note"></p>
               </div>
@@ -113,34 +113,30 @@
               <table class="lignes" id="cible-lignes" hidden></table>
               <p class="predicted-note" id="cible-note" hidden></p>
             </div>
-            <!-- Sous les situations : la figure, et à côté les repères internes (depuis le 02/12/2026). Sans salaire
-                 prédit (rien de modifié), il ne reste que les repères de la situation actuelle. -->
+            <!-- Sous les situations : la figure (depuis le 03/12/2026, concept A). Deux lignes sur la même échelle en
+                 MAD : la grille du poste (Min, Mid, Max), puis les comparables (P25, médiane, P75) avec la fourchette
+                 de négociation. Le point (salaire cible) et le trait (salaire actuel) traversent les deux lignes.
+                 Dessous, en une ou deux phrases, les comparables retenus et la place du salaire. Rempli par app.js. -->
             <div id="ruler-card" class="ruler-card">
               <div class="figure" id="figure">
-                <div class="ruler" id="ruler"></div>
+                <div class="fig" id="fig"></div>
                 <ul class="legend" id="legend">
-                  <li id="key-target"><i class="key target"></i><span>Salaire prédit</span></li>
+                  <li id="key-target"><i class="key target"></i><span>Salaire cible</span></li>
                   <li id="key-real"><i class="key real"></i>Salaire actuel</li>
-                  <li id="key-range"><i class="key range"></i>Fourchette habituelle pour ce profil</li>
-                  <li><i class="key band"></i>Grille du poste, du Min au Max</li>
+                  <li id="key-range"><i class="key range"></i>Fourchette habituelle du profil</li>
+                  <li><i class="key band"></i>Zone de référence (Min–Max, P25–P75)</li>
+                  <li><i class="key mid"></i>Milieu (Mid, médiane)</li>
+                  <li id="key-nego"><i class="key nego"></i>Fourchette de négociation</li>
                 </ul>
               </div>
-              <!-- Les repères internes : les comparables (même entité et même poste, sinon même entité et même
-                   niveau), leurs salaires (P25, médiane, P75), puis la fourchette de négociation et la place du
-                   salaire retenu. Remplis par app.js. -->
               <aside class="reperes" id="reperes" aria-label="Repères internes" hidden>
-                <p class="rep-titre"><span id="rep-titre">Comparables internes</span> <span class="rep-scope" id="rep-scope"></span></p>
-                <dl class="rep-stats" id="rep-stats">
-                  <div><dt>P25</dt><dd id="rep-p25"></dd></div>
-                  <div><dt>Médiane</dt><dd id="rep-median"></dd></div>
-                  <div><dt>P75</dt><dd id="rep-p75"></dd></div>
-                </dl>
+                <p class="rep-titre"><span id="rep-titre">Comparables</span> <span class="rep-scope" id="rep-scope"></span></p>
                 <p class="rep-ligne" id="rep-ligne1"></p>
                 <p class="rep-ligne" id="rep-ligne2"></p>
               </aside>
             </div>
-            <!-- Nouveau collaborateur : ses montants en six cartes, sous le salaire prédit et la figure. Les
-                 cartes FR et IV se remplissent ; les autres se recalculent. Remplies par app.js. -->
+            <!-- Nouveau collaborateur : le détail de ses montants, une ligne par montant, sous le salaire prédit (la
+                 figure est à droite). Les lignes FR et IV se remplissent ; les autres se recalculent. Remplies par app.js. -->
             <div class="tuiles" id="tuiles" hidden></div>
           </section>
         </div>

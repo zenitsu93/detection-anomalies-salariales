@@ -108,10 +108,8 @@ main { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 1
 .travail { flex: 1; display: grid; grid-template-columns: clamp(300px, 22vw, 380px) minmax(0, 1fr); gap: 10px; }
 .result-area, #result { display: flex; flex-direction: column; }
 #result, #result > .sim, .result-area > .empty-state { flex: 1; }
-/* Le nouveau collaborateur garde la hauteur de son contenu : pas de grandes cartes étirées. */
-#result > .sim.nouveau { flex: none; }
-/* En mode nouveau collaborateur, le profil aussi garde la hauteur de son contenu. */
-.travail:has(.sim.nouveau) #profile-panel { align-self: start; }
+/* Nouveau collaborateur (03/12/2026) : le résultat prend la hauteur du profil, les lignes du détail s'étirent. */
+.travail:has(.sim.nouveau) { flex: none; }
 /* Sans profil affiché (aucun salarié cherché), la partie droite prend toute la largeur. */
 .travail:has(#profile-panel[hidden]) { grid-template-columns: minmax(0, 1fr); }
 .travail .panel { margin-bottom: 0; }
@@ -119,9 +117,11 @@ main { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 1
 /* Une case par ligne : son nom à gauche, la case à droite. Une case modifiée par rapport au vrai profil du
    salarié passe en jaune ; sa vraie valeur s'écrit sous son nom, sans agrandir la ligne. */
 .hint { margin-bottom: 8px; font-size: 12px; color: var(--muted); }
-.profile { display: grid; gap: min(5px + var(--gain) * .025, 14px); }
-.field { display: grid; grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px; align-items: center; min-width: 0; }
-.field-name { grid-column: 1; grid-row: 1 / span 2; align-self: center; font-size: clamp(12px, 1.45vh, 14px); font-weight: 600; color: var(--muted); line-height: 15px; }
+/* Les noms des cases tiennent sur une ligne (« Compétence N-1 », pas « N- » puis « 1 ») : leur colonne prend la
+   largeur du plus long nom, la même pour toutes les cases (subgrid), et les cases se partagent le reste. */
+.profile { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; row-gap: min(5px + var(--gain) * .025, 14px); }
+.field { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; grid-template-rows: auto auto; align-items: center; min-width: 0; }
+.field-name { grid-column: 1; grid-row: 1 / span 2; align-self: center; font-size: clamp(12px, 1.45vh, 14px); font-weight: 600; color: var(--muted); line-height: 15px;; white-space: nowrap; }
 /* Une case modifiée : son nom remonte, et sa vraie valeur s'écrit dessous. */
 .field.changed .field-name { grid-row: 1; align-self: end; }
 .field.changed .was { align-self: start; }
@@ -163,25 +163,41 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 
 /* ---------- Résultat ---------- */
 .sim { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-/* Nouveau collaborateur : en haut, un bandeau avec le salaire prédit à gauche et la figure à droite ; dessous,
-   ses montants en six cartes, sur trois colonnes, qui prennent toute la hauteur restante. */
-.sim.nouveau { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); grid-template-rows: auto auto; }
-.sim.nouveau #verdict { border-right: 0; }
-.sim.nouveau .ruler-card { align-self: center; }
-.tuiles { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 12px 14px 14px; border-top: 1px solid var(--line-soft); }
-.tuile { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 10px 14px; background: var(--panel-head); border: 1px solid var(--line-soft); border-radius: 6px; }
-/* Les cartes FR et IV se remplissent : un trait or à gauche les distingue. */
-.tuile.a-saisir { border-left: 3px solid var(--brand); }
-.tuile-nom { font-size: 12px; font-weight: 600; color: var(--muted); }
-.tuile-valeur { display: flex; align-items: baseline; gap: 6px; font-size: min(20px + var(--gain) * .02, 24px); font-weight: 600; color: var(--ink); }
+/* Nouveau collaborateur (depuis le 03/12/2026, concept B) : à gauche le salaire prédit puis le détail du package
+   en tableau, comme pour un salarié (FR et IV à saisir surlignés, total cash en gras) ; à droite la figure, plus
+   grande. Tout tient sur un écran. */
+.sim.nouveau { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); grid-template-rows: auto 1fr; }
+.sim.nouveau #verdict { grid-column: 1; grid-row: 1; }
+.sim.nouveau .tuiles { grid-column: 1; grid-row: 2; border-right: 1px solid var(--line-soft); }
+.sim.nouveau .ruler-card { grid-column: 2; grid-row: 1 / 3; align-self: center; padding: 16px 18px; }
+.sim.nouveau .fig-piste { height: 70px; }
+.sim.nouveau .fig-nom, .sim.nouveau .fig-stat { min-height: 70px; }
+.sim.nouveau .zone.ref { top: 24px; height: 22px; }
+.sim.nouveau .zone.nego { top: 28px; height: 14px; }
+.sim.nouveau .milieu { top: 24px; height: 22px; }
+.sim.nouveau .m-actuel { top: 21px; height: 28px; }
+.sim.nouveau .m-cible { top: 29px; }
+.sim.nouveau .zone.habituelle { top: 30px; }
+.sim.nouveau .lab.haut { top: 7px; }
+.sim.nouveau .lab.bas { top: 50px; }
+.sim.nouveau .lab.bas.bas2 { top: 64px; }
+.sim.nouveau .fig-piste.haute { height: 82px; }
+/* Le détail du package : une ligne par montant, le nom (et d'où il vient) à gauche, le montant à droite. */
+.tuiles { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; padding: 0 14px 14px; }
+.tuile { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 7px 8px; border-top: 1px solid var(--line-soft); }
+.tuile-nom { grid-column: 1; font-size: 13px; color: var(--muted); }
+.tuile-note { grid-column: 1; font-size: 11px; color: var(--faint); }
+.tuile-note:empty { display: none; }
+.tuile-valeur { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; font-size: 15px; font-weight: 600; color: var(--ink); white-space: nowrap; }
 .tuile-unite { font-size: 12px; font-weight: 400; color: var(--faint); }
-.tuile-note { font-size: 12px; color: var(--faint); }
-/* La case de la carte : un montant comme les autres, juste entouré d'un trait fin. */
-.tuile input { width: 9ch; padding: 0 6px; font-family: var(--font); font-weight: 600; font-size: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 6px; -moz-appearance: textfield; }
+/* Le FR et l'IV se saisissent : la ligne est surlignée, comme une case modifiée. */
+.tuile.a-saisir { background: var(--brand-soft); }
+.tuile.a-saisir .tuile-nom { color: var(--ink); font-weight: 600; }
+.tuile input { width: 9ch; height: 26px; padding: 0 6px; text-align: right; font-family: var(--font); font-weight: 600; font-size: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; -moz-appearance: textfield; }
 .tuile input::-webkit-outer-spin-button, .tuile input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .tuile input::placeholder { font-size: 13px; font-weight: 400; color: var(--faint); }
 .tuile input:hover { border-color: #c4c9cf; }
-.tuile input:focus { outline: none; border-color: var(--brand); background: var(--panel); }
+.tuile input:focus { outline: none; border-color: var(--brand); }
 /* Avec un salarié cherché : la situation actuelle et la situation cible côte à côte, de même largeur,
    et la figure dessous, sur toute la largeur. */
 .sim.deux { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -209,6 +225,8 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .predicted { margin: 0; font-size: min(24px + var(--gain) * .04, 38px); font-weight: 600; line-height: 1.2; }
 .predicted small { font-size: 12px; font-weight: 400; color: var(--faint); }
 .predicted-note { color: var(--muted); font-size: 12px; }
+/* Une phrase vide ne prend pas de place (la plupart du temps, depuis le 03/12/2026). */
+.predicted-note:empty { display: none; }
 /* Prédiction plus basse que le salaire actuel : elle s'écrit en petit, barrée en rouge, sous le salaire retenu. */
 .flag { margin: 1px 0 2px; font-size: 12px; color: var(--muted); }
 .flag .barre { color: var(--error); font-weight: 600; text-decoration-thickness: 1.5px; }
@@ -223,6 +241,9 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .lignes th { text-align: left; font-weight: 400; color: var(--muted); }
 .lignes td { text-align: right; font-weight: 600; white-space: nowrap; }
 .lignes tr.changed th, .lignes tr.changed td { background: var(--brand-soft); }
+/* D'où vient un montant (barème, « non régi par un barème indemnitaire ») s'écrit sous son nom, en petit, comme
+   dans le détail du nouveau collaborateur (03/12/2026). */
+.lignes th .propose { display: block; line-height: 13px; }
 /* Les cases FR et IV de la situation cible : un montant comme les autres, juste entouré d'un trait fin
    pour dire qu'il se modifie. Pas de fond, pas de flèches ; le trait se renforce au survol et à la saisie. */
 .lignes td input { width: 112px; height: min(21px + var(--gain) * .03, 28px); padding: 0 6px; text-align: right; font-family: var(--font); font-weight: 600; font-size: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 6px; vertical-align: middle; -moz-appearance: textfield; }
@@ -237,55 +258,75 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .delta { margin-right: 8px; font-size: 11px; font-weight: 400; color: var(--warn); }
 .delta:empty { display: none; }
 
-/* ---------- La figure ---------- */
-/* Une seule ligne, sur trois étages : le salaire prédit, les deux bouts de sa fourchette, puis la
-   grille avec son Min et son Max dessous. */
-.ruler-card { padding: 8px 14px; align-self: center; }
-/* Avec un salarié et une cible : la figure à gauche, les repères internes à droite, sur la même hauteur. Sans
-   cible (rien de modifié) ou pour un nouveau collaborateur : les repères sous la figure. */
-.sim.deux:not(.seule) .ruler-card { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; align-items: center; }
-/* La légende de la figure tient sur une ligne, même à côté des repères. */
-.sim.deux:not(.seule) .legend { gap: 4px 12px; }
-.sim.deux:not(.seule) .ruler-card:has(#figure[hidden]) { grid-template-columns: minmax(0, 1fr); }
+/* ---------- La figure (depuis le 03/12/2026, concept A) ---------- */
+/* Deux lignes sur la même échelle : la grille du poste, puis les comparables. Une grille CSS à trois colonnes
+   (nom, piste, synthèse) : les deux pistes ont la même largeur, donc un même montant tombe au même endroit. */
+.ruler-card { padding: 10px 14px; align-self: center; }
 .figure { min-width: 0; }
-.figure + .reperes { margin-top: 8px; }
-.sim.deux:not(.seule) .figure + .reperes { margin-top: 0; }
+.fig { display: grid; grid-template-columns: minmax(84px, auto) minmax(0, 1fr) minmax(92px, auto); grid-template-rows: 22px auto auto 18px; column-gap: 14px; }
+.fig.sans-tete { grid-template-rows: 0 auto auto 18px; }
+.c1 { grid-column: 1; } .c2 { grid-column: 2; } .c3 { grid-column: 3; }
+.r1 { grid-row: 1; } .r2 { grid-row: 2; } .r3 { grid-row: 3; } .r4 { grid-row: 4; }
+.fig-tete, .fig-piste, .fig-axe, .fig-guides { position: relative; }
+/* Les pointillés vont du haut de la figure au bas de la dernière ligne, derrière les pistes. */
+.fig-guides { grid-row: 1 / 4; pointer-events: none; }
+.guide { position: absolute; left: var(--x); top: 18px; bottom: 6px; border-left: 1px dashed var(--ink); opacity: .55; }
+.guide.g-cible { border-color: var(--brand-dark); }
+.fig-nom, .fig-stat { display: flex; flex-direction: column; justify-content: center; min-height: 58px; line-height: 1.25; }
+.fig-nom strong { font-size: 12px; color: var(--ink); }
+.fig-nom small, .fig-stat small { font-size: 11px; color: var(--muted); }
+.fig-stat strong { font-size: 13px; color: var(--ink); white-space: nowrap; }
+.fig-piste { height: 58px; }
+/* Les zones : la référence (Min-Max, P25-P75) en gris, la négociation en cadre doré, la fourchette
+   habituelle du profil en moustaches dorées. */
+.zone { position: absolute; left: var(--a); width: calc(var(--b) - var(--a)); min-width: 2px; }
+.zone.ref { top: 20px; height: 18px; background: var(--neutral-soft); border: 1px solid #b7bdc4; }
+.zone.nego { top: 23px; height: 12px; background: var(--brand-soft); border: 1.5px solid var(--brand); }
+.zone.habituelle { top: 24px; height: 10px; border: 2px solid var(--brand); border-top: 0; border-bottom: 0; }
+.zone.habituelle::after { content: ""; position: absolute; left: 0; right: 0; top: 4px; border-top: 2px solid var(--brand); }
+/* Le milieu (Mid, médiane) : un trait fin. Le salaire actuel : un trait épais. Le salaire cible : un point. */
+.milieu { position: absolute; left: var(--x); top: 20px; height: 18px; width: 1.5px; margin-left: -.75px; background: #7d848c; }
+.m-actuel { position: absolute; left: var(--x); top: 17px; height: 23px; width: 2.5px; margin-left: -1.25px; background: var(--ink); }
+.m-cible { position: absolute; left: var(--x); top: 23px; width: 12px; height: 12px; margin-left: -6px; background: var(--brand-dark); border-radius: 50%; box-shadow: 0 0 0 2px var(--panel); }
+/* Les étiquettes : au-dessus (milieu), dessous (bouts des zones), en tête (salaires) et sur l'axe. */
+.lab { position: absolute; z-index: 2; left: var(--x); font-size: 11px; line-height: 14px; white-space: nowrap; color: var(--muted); }
+.lab.mid { transform: translateX(-50%); }
+.lab.upto { transform: translateX(-100%); padding-right: 3px; }
+.lab.from { padding-left: 3px; }
+.lab.haut, .lab.bas { background: var(--panel); border-radius: 2px; }
+.lab.haut, .lab.bas { font-size: 12px; }
+.lab i { margin-right: 4px; font-style: normal; font-size: 10px; letter-spacing: .3px; text-transform: uppercase; color: var(--faint); }
+.lab b { font-weight: 700; color: var(--ink); }
+.lab.haut { top: 4px; }
+.lab.bas { top: 40px; }
+/* Deux étiquettes du bas qui se touchaient : celle de droite descend d'un étage, la ligne grandit. */
+.lab.bas.bas2 { top: 54px; }
+.fig-piste.haute { height: 72px; }
+.fig-tete .lab { bottom: 2px; font-size: 12px; font-weight: 600; }
+.fig-tete .lab.actuel { color: var(--ink); }
+.fig-tete .lab.cible { color: var(--brand-dark); }
+.lab.grad { top: 4px; font-size: 10px; color: var(--faint); }
+.fig-axe { border-top: 1px solid var(--line-soft); }
+/* La légende : ce qui est dessiné. */
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0 0; padding: 6px 0 0; border-top: 1px solid var(--line-soft); list-style: none; font-size: 11px; color: var(--muted); }
+.legend li { display: flex; align-items: center; gap: 6px; }
+.key { display: block; width: 20px; height: 9px; position: relative; }
+.key.target { width: 10px; height: 10px; background: var(--brand-dark); border-radius: 50%; }
+.key.real { width: 2.5px; height: 13px; background: var(--ink); }
+.key.range { height: 9px; border: 2px solid var(--brand); border-top: 0; border-bottom: 0; }
+.key.range::after { content: ""; position: absolute; left: 0; right: 0; top: 3.5px; border-top: 2px solid var(--brand); }
+.key.band { background: var(--neutral-soft); border: 1px solid #b7bdc4; }
+.key.mid { width: 1.5px; height: 13px; background: #7d848c; }
+.key.nego { background: var(--brand-soft); border: 1.5px solid var(--brand); }
 
 /* ---------- Les repères internes ---------- */
-/* Un cadre clair : les comparables (périmètre et nombre), leurs salaires en trois chiffres, puis une ou deux
-   lignes (fourchette de négociation, place du salaire). */
-.reperes { padding: 8px 12px; background: var(--panel-head); border: 1px solid var(--line-soft); border-radius: 6px; font-size: 12px; color: var(--muted); }
+/* Sous la figure : les comparables retenus (périmètre et nombre), puis une ou deux phrases (fourchette de
+   négociation, place du salaire). */
+.reperes { margin-top: 8px; font-size: 12px; color: var(--muted); }
 .rep-titre { font-weight: 600; color: var(--ink); }
 .rep-scope { font-weight: 400; color: var(--muted); }
-.rep-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0; }
-.rep-stats dt { font-size: 11px; color: var(--faint); }
-.rep-stats dd { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; }
 .rep-ligne { color: var(--ink); }
 .rep-ligne:empty { display: none; }
-.track { position: relative; height: 66px; }
-/* Avec un salarié : un étage de plus dessous, pour écrire son salaire actuel sous le trait. */
-.track.with-real { height: 80px; }
-.val.real { top: 64px; color: var(--ink); font-weight: 600; }
-.val.real.mid { transform: translateX(-50%); }
-.tick { position: absolute; left: var(--x); top: 28px; height: 36px; width: 2px; margin-left: -1px; background: var(--ink); }
-.val { position: absolute; left: var(--x); padding: 0 4px; font-size: 11px; line-height: 14px; white-space: nowrap; color: var(--muted); }
-.val.top { top: 0; transform: translateX(-50%); font-size: 12px; font-weight: 600; color: var(--brand-dark); }
-.val.ends { top: 15px; }
-.val.below { top: 50px; padding: 0; }
-/* from : le montant s'écrit à partir du repère, vers la droite. upto : il s'arrête au repère. */
-.val.upto { transform: translateX(-100%); }
-.bar { position: absolute; left: var(--a); width: calc(var(--b) - var(--a)); min-width: 2px; }
-.bar.band { top: 31px; height: 16px; background: var(--neutral-soft); border: 1px solid #b7bdc4; }
-.bar.range { top: 34px; height: 10px; background: var(--brand-soft); border: 1.5px solid var(--brand); }
-.pip.target { position: absolute; top: 34px; left: var(--x); width: 10px; height: 10px; margin-left: -5px; background: var(--brand-dark); border-radius: 50%; box-shadow: 0 0 0 2px var(--panel); }
-/* La légende : ce qui est dessiné. */
-.legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 4px 0 0; padding: 6px 0 0; border-top: 1px solid var(--line-soft); list-style: none; font-size: 11px; color: var(--muted); }
-.legend li { display: flex; align-items: center; gap: 6px; }
-.key { display: block; width: 20px; height: 9px; }
-.key.target { width: 9px; background: var(--brand-dark); border-radius: 50%; }
-.key.range { background: var(--brand-soft); border: 1.5px solid var(--brand); }
-.key.band { background: var(--neutral-soft); border: 1px solid #b7bdc4; }
-.key.real { width: 2px; height: 12px; background: var(--ink); }
 footer { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--faint); }
 
 /* ---------- Petits écrans : tout l'un sous l'autre ---------- */
@@ -297,6 +338,7 @@ footer { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); 
   .today, .travail, .sim, .sim.deux, .sim.nouveau, .tuiles { grid-template-columns: 1fr; }
   .sim.deux > .verdict { display: block; grid-row: auto; }
   .sim.deux .ruler-card { grid-row: auto; }
+  .sim.nouveau #verdict, .sim.nouveau .tuiles, .sim.nouveau .ruler-card { grid-column: auto; grid-row: auto; border-right: 0; }
   .travail { grid-template-columns: 1fr; }
   .sim.seule { max-width: none; }
   .tile, .verdict { border-right: 0; border-bottom: 1px solid var(--line-soft); }
