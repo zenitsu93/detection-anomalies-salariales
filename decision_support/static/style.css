@@ -237,55 +237,70 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .delta { margin-right: 8px; font-size: 11px; font-weight: 400; color: var(--warn); }
 .delta:empty { display: none; }
 
-/* ---------- La figure ---------- */
-/* Une seule ligne, sur trois étages : le salaire prédit, les deux bouts de sa fourchette, puis la
-   grille avec son Min et son Max dessous. */
-.ruler-card { padding: 8px 14px; align-self: center; }
-/* Avec un salarié et une cible : la figure à gauche, les repères internes à droite, sur la même hauteur. Sans
-   cible (rien de modifié) ou pour un nouveau collaborateur : les repères sous la figure. */
-.sim.deux:not(.seule) .ruler-card { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; align-items: center; }
-/* La légende de la figure tient sur une ligne, même à côté des repères. */
-.sim.deux:not(.seule) .legend { gap: 4px 12px; }
-.sim.deux:not(.seule) .ruler-card:has(#figure[hidden]) { grid-template-columns: minmax(0, 1fr); }
+/* ---------- La figure (depuis le 03/12/2026, concept A) ---------- */
+/* Deux lignes sur la même échelle : la grille du poste, puis les comparables. Une grille CSS à trois colonnes
+   (nom, piste, synthèse) : les deux pistes ont la même largeur, donc un même montant tombe au même endroit. */
+.ruler-card { padding: 10px 14px; align-self: center; }
 .figure { min-width: 0; }
-.figure + .reperes { margin-top: 8px; }
-.sim.deux:not(.seule) .figure + .reperes { margin-top: 0; }
+.fig { display: grid; grid-template-columns: minmax(84px, auto) minmax(0, 1fr) minmax(92px, auto); grid-template-rows: 22px auto auto 18px; column-gap: 14px; }
+.fig.sans-tete { grid-template-rows: 0 auto auto 18px; }
+.c1 { grid-column: 1; } .c2 { grid-column: 2; } .c3 { grid-column: 3; }
+.r1 { grid-row: 1; } .r2 { grid-row: 2; } .r3 { grid-row: 3; } .r4 { grid-row: 4; }
+.fig-tete, .fig-piste, .fig-axe, .fig-guides { position: relative; }
+/* Les pointillés vont du haut de la figure au bas de la dernière ligne, derrière les pistes. */
+.fig-guides { grid-row: 1 / 4; pointer-events: none; }
+.guide { position: absolute; left: var(--x); top: 18px; bottom: 6px; border-left: 1px dashed var(--ink); opacity: .55; }
+.guide.g-cible { border-color: var(--brand-dark); }
+.fig-nom, .fig-stat { display: flex; flex-direction: column; justify-content: center; min-height: 58px; line-height: 1.25; }
+.fig-nom strong { font-size: 12px; color: var(--ink); }
+.fig-nom small, .fig-stat small { font-size: 11px; color: var(--muted); }
+.fig-stat strong { font-size: 13px; color: var(--ink); white-space: nowrap; }
+.fig-piste { height: 58px; }
+/* Les zones : la référence (Min-Max, P25-P75) en gris, la négociation en cadre doré, la fourchette
+   habituelle du profil en moustaches dorées. */
+.zone { position: absolute; left: var(--a); width: calc(var(--b) - var(--a)); min-width: 2px; }
+.zone.ref { top: 20px; height: 18px; background: var(--neutral-soft); border: 1px solid #b7bdc4; }
+.zone.nego { top: 23px; height: 12px; background: var(--brand-soft); border: 1.5px solid var(--brand); }
+.zone.habituelle { top: 24px; height: 10px; border: 2px solid var(--brand); border-top: 0; border-bottom: 0; }
+.zone.habituelle::after { content: ""; position: absolute; left: 0; right: 0; top: 4px; border-top: 2px solid var(--brand); }
+/* Le milieu (Mid, médiane) : un trait fin. Le salaire actuel : un trait épais. Le salaire cible : un point. */
+.milieu { position: absolute; left: var(--x); top: 20px; height: 18px; width: 1.5px; margin-left: -.75px; background: #7d848c; }
+.m-actuel { position: absolute; left: var(--x); top: 14px; height: 30px; width: 2.5px; margin-left: -1.25px; background: var(--ink); }
+.m-cible { position: absolute; left: var(--x); top: 23px; width: 12px; height: 12px; margin-left: -6px; background: var(--brand-dark); border-radius: 50%; box-shadow: 0 0 0 2px var(--panel); }
+/* Les étiquettes : au-dessus (milieu), dessous (bouts des zones), en tête (salaires) et sur l'axe. */
+.lab { position: absolute; left: var(--x); font-size: 11px; line-height: 14px; white-space: nowrap; color: var(--muted); }
+.lab.mid { transform: translateX(-50%); }
+.lab.upto { transform: translateX(-100%); padding-right: 3px; }
+.lab.from { padding-left: 3px; }
+.lab.haut, .lab.bas { background: var(--panel); border-radius: 2px; }
+.lab.haut { top: 4px; }
+.lab.bas { top: 40px; }
+.fig-tete .lab { bottom: 2px; font-size: 12px; font-weight: 600; }
+.fig-tete .lab.actuel, .fig-tete .lab.m-cible { position: absolute; top: auto; width: auto; height: auto; margin: 0; background: none; box-shadow: none; border-radius: 0; }
+.fig-tete .lab.actuel { color: var(--ink); }
+.fig-tete .lab.cible { color: var(--brand-dark); }
+.lab.grad { top: 4px; font-size: 10px; color: var(--faint); }
+.fig-axe { border-top: 1px solid var(--line-soft); }
+/* La légende : ce qui est dessiné. */
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0 0; padding: 6px 0 0; border-top: 1px solid var(--line-soft); list-style: none; font-size: 11px; color: var(--muted); }
+.legend li { display: flex; align-items: center; gap: 6px; }
+.key { display: block; width: 20px; height: 9px; position: relative; }
+.key.target { width: 10px; height: 10px; background: var(--brand-dark); border-radius: 50%; }
+.key.real { width: 2.5px; height: 13px; background: var(--ink); }
+.key.range { height: 9px; border: 2px solid var(--brand); border-top: 0; border-bottom: 0; }
+.key.range::after { content: ""; position: absolute; left: 0; right: 0; top: 3.5px; border-top: 2px solid var(--brand); }
+.key.band { background: var(--neutral-soft); border: 1px solid #b7bdc4; }
+.key.mid { width: 1.5px; height: 13px; background: #7d848c; }
+.key.nego { background: var(--brand-soft); border: 1.5px solid var(--brand); }
 
 /* ---------- Les repères internes ---------- */
-/* Un cadre clair : les comparables (périmètre et nombre), leurs salaires en trois chiffres, puis une ou deux
-   lignes (fourchette de négociation, place du salaire). */
-.reperes { padding: 8px 12px; background: var(--panel-head); border: 1px solid var(--line-soft); border-radius: 6px; font-size: 12px; color: var(--muted); }
+/* Sous la figure : les comparables retenus (périmètre et nombre), puis une ou deux phrases (fourchette de
+   négociation, place du salaire). */
+.reperes { margin-top: 8px; font-size: 12px; color: var(--muted); }
 .rep-titre { font-weight: 600; color: var(--ink); }
 .rep-scope { font-weight: 400; color: var(--muted); }
-.rep-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0; }
-.rep-stats dt { font-size: 11px; color: var(--faint); }
-.rep-stats dd { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; }
 .rep-ligne { color: var(--ink); }
 .rep-ligne:empty { display: none; }
-.track { position: relative; height: 66px; }
-/* Avec un salarié : un étage de plus dessous, pour écrire son salaire actuel sous le trait. */
-.track.with-real { height: 80px; }
-.val.real { top: 64px; color: var(--ink); font-weight: 600; }
-.val.real.mid { transform: translateX(-50%); }
-.tick { position: absolute; left: var(--x); top: 28px; height: 36px; width: 2px; margin-left: -1px; background: var(--ink); }
-.val { position: absolute; left: var(--x); padding: 0 4px; font-size: 11px; line-height: 14px; white-space: nowrap; color: var(--muted); }
-.val.top { top: 0; transform: translateX(-50%); font-size: 12px; font-weight: 600; color: var(--brand-dark); }
-.val.ends { top: 15px; }
-.val.below { top: 50px; padding: 0; }
-/* from : le montant s'écrit à partir du repère, vers la droite. upto : il s'arrête au repère. */
-.val.upto { transform: translateX(-100%); }
-.bar { position: absolute; left: var(--a); width: calc(var(--b) - var(--a)); min-width: 2px; }
-.bar.band { top: 31px; height: 16px; background: var(--neutral-soft); border: 1px solid #b7bdc4; }
-.bar.range { top: 34px; height: 10px; background: var(--brand-soft); border: 1.5px solid var(--brand); }
-.pip.target { position: absolute; top: 34px; left: var(--x); width: 10px; height: 10px; margin-left: -5px; background: var(--brand-dark); border-radius: 50%; box-shadow: 0 0 0 2px var(--panel); }
-/* La légende : ce qui est dessiné. */
-.legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 4px 0 0; padding: 6px 0 0; border-top: 1px solid var(--line-soft); list-style: none; font-size: 11px; color: var(--muted); }
-.legend li { display: flex; align-items: center; gap: 6px; }
-.key { display: block; width: 20px; height: 9px; }
-.key.target { width: 9px; background: var(--brand-dark); border-radius: 50%; }
-.key.range { background: var(--brand-soft); border: 1.5px solid var(--brand); }
-.key.band { background: var(--neutral-soft); border: 1px solid #b7bdc4; }
-.key.real { width: 2px; height: 12px; background: var(--ink); }
 footer { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--faint); }
 
 /* ---------- Petits écrans : tout l'un sous l'autre ---------- */

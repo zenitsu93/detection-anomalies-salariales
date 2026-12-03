@@ -472,8 +472,12 @@ class DecisionEngine:
         if len(groupe) < self.seuil:
             return {"available": True, "masked": True, "scope": perimetre, "seuil": self.seuil}
         quartiles = groupe.Fixe_Annuel_MAD.quantile([.25, .5, .75]).tolist()
+        # Les centiles de 5 en 5 (P5 à P95), pour placer un salaire parmi les comparables (« P65 ») sur la
+        # figure. Pas de P0 ni de P100 : ce seraient le plus petit et le plus grand salaire du groupe.
+        centiles = groupe.Fixe_Annuel_MAD.quantile([i / 100 for i in range(5, 100, 5)]).tolist()
         return {"available": True, "masked": False, "scope": perimetre, "count": len(groupe),
-                "p25": mad(quartiles[0]), "median": mad(quartiles[1]), "p75": mad(quartiles[2])}
+                "p25": mad(quartiles[0]), "median": mad(quartiles[1]), "p75": mad(quartiles[2]),
+                "centiles": [mad(v) for v in centiles]}
 
     @staticmethod
     def _negociation(band, comparables):

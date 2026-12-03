@@ -111,42 +111,120 @@ form.addEventListener('change', event => {
   calculer();
 });
 const at = (el, name, value) => { el.style.setProperty(name, value + '%'); return el; };
-// La figure : une seule ligne. La grille du poste (du Min au Max) et, dessus, le salaire prédit avec la
-// fourchette où tombent 9 salariés sur 10 qui ont ce profil. Pour un salarié : un trait pour son salaire
-// actuel. Sans salaire prédit (profil non modifié), il n'y a que la grille et ce trait.
+// La figure (depuis le 03/12/2026, concept A) : deux lignes sur la même échelle en MAD, pour lire la grille et les
+// comparables dans le même langage.
+// - Ligne « Grille du poste » : la zone de référence du Min au Max, le Mid en trait fin, et la fourchette
+//   habituelle du profil en moustaches dorées autour du salaire cible.
+// - Ligne « Comparables » : la zone de référence du P25 au P75, la médiane en trait fin, et la fourchette de
+//   négociation en cadre doré.
+// Le point (salaire cible) et le trait (salaire actuel) sont sur les deux lignes, reliés par un pointillé ; leurs
+// montants s'écrivent au-dessus. À droite de chaque ligne, la synthèse : le compa-ratio (salaire ÷ Mid) et le rang
+// parmi les comparables, de l'actuel vers la cible. L'échelle prend tous les montants : un salaire hors de la
+// grille reste visible, au bord.
+// band : la grille (Min, Mid, Max) ; r : la prédiction (sa fourchette low / high), ou null ; cible : le salaire
+// cible (le point), ou null ; reel : le salaire actuel (le trait), ou null ; comp : les comparables ; nego : la
+// fourchette de négociation, ou undefined.
 // Pourquoi style.setProperty : la CSP interdit les attributs style, pas le CSSOM.
-function renderRuler(band, r, reel) {
-  const ruler = $('ruler'); ruler.replaceChildren();
-  // Seule la figure se cache sans grille : les repères internes, à côté, restent.
-  $('figure').hidden = !band;
-  if (!band) return;
-  const values = [band.Min, band.Max, r.low, r.high, reel].filter(v => v != null);
+// Le rang d'un salaire parmi les comparables, à partir de leurs centiles P5 à P95 (arrondi de 5 en 5).
+function rang(v, comp) {
+  const c = comp && comp.centiles;
+  if (!c || !c.length || v == null) return null;
+  if (v < c[0]) return '< P5';
+  if (v > c[c.length - 1]) return '> P95';
+  for (let i = 0; i < c.length - 1; i++) {
+    if (v <= c[i + 1]) {
+      const t = c[i + 1] > c[i] ? (v - c[i]) / (c[i + 1] - c[i]) : 1;
+      return 'P' + Math.round((5 * (i + 1) + 5 * t) / 5) * 5;
+    }
+  }
+  return 'P95';
+}
+const ratio = v => new Intl.NumberFormat('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(v);
+// Un pas d'axe lisible (1, 2 ou 5 × 10^n) pour environ cinq graduations.
+function pasAxe(etendue) {
+  const brut = etendue / 5, p = 10 ** Math.floor(Math.log10(brut)), m = brut / p;
+  return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p;
+}
+function renderFigure(band, r, cible, reel, comp, nego) {
+  const fig = $('fig'); fig.replaceChildren();
+  const pairs = comp && comp.available && !comp.masked ? comp : null;
+  const avecPredit = !!(r && r.predicted != null);
+  $('figure').hidden = !band && !pairs;
+  if (!band && !pairs) return;
+  const negoOk = !!(pairs && nego && nego.low != null);
+  const values = [band && band.Min, band && band.Max, pairs && pairs.p25, pairs && pairs.p75,
+    avecPredit ? r.low : null, avecPredit ? r.high : null, cible, reel].filter(v => v != null);
   let lo = Math.min(...values), hi = Math.max(...values);
-  // Un peu de marge de chaque côté, pour que la grille ne colle pas aux bords.
+  // Un peu de marge de chaque côté, pour que rien ne colle aux bords.
   const pad = (hi - lo) * .04 || 1;
   lo -= pad; hi += pad;
   const pos = v => (v - lo) / (hi - lo) * 100;
-  const value = (v, cls, text) => at(node('span', text || mad(v), 'val ' + cls), '--x', pos(v));
-  const track = node('div', '', 'track' + (reel != null ? ' with-real' : ''));
-  track.append(at(at(node('span', '', 'bar band'), '--a', pos(band.Min)), '--b', pos(band.Max)),
-    value(band.Min, 'below from', `Min ${mad(band.Min)}`), value(band.Max, 'below upto', `Max ${mad(band.Max)}`));
-  const avecPredit = r.predicted != null;
-  if (avecPredit) {
-    // Les deux bouts de la fourchette s'écrivent vers l'extérieur, pour laisser la place au salaire
-    // prédit, écrit au-dessus du point. Près d'un bord, ils reviennent vers l'intérieur.
-    track.append(at(at(node('span', '', 'bar range'), '--a', pos(r.low)), '--b', pos(r.high)),
-      at(node('span', '', 'pip target'), '--x', pos(r.predicted)),
-      value(r.low, 'ends ' + (pos(r.low) < 12 ? 'from' : 'upto')), value(r.high, 'ends ' + (pos(r.high) > 88 ? 'upto' : 'from')),
-      value(r.predicted, 'top'));
+  const cell = (cls, col, row) => { const e = node('div', '', cls); e.classList.add('c' + col, 'r' + row); fig.append(e); return e; };
+  // Une étiquette : centrée sur son repère ; « from » part du repère vers la droite, « upto » s'y arrête.
+  const label = (v, text, cls) => at(node('span', text, 'lab ' + cls), '--x', pos(v));
+  const centre = x => x < 8 ? 'from' : x > 92 ? 'upto' : 'mid';
+  // Les bouts d'une zone s'écrivent vers l'extérieur ; près d'un bord, ils reviennent vers l'intérieur.
+  const bout = (v, gauche) => { const x = pos(v); return gauche ? (x < 15 ? 'from' : 'upto') : (x > 85 ? 'upto' : 'from'); };
+  const zone = (a, b, cls) => at(at(node('span', '', 'zone ' + cls), '--a', pos(a)), '--b', pos(b));
+  const trait = (v, cls) => at(node('span', '', cls), '--x', pos(v));
+  // L'étage du haut : les montants du salaire actuel et du salaire cible.
+  const tete = cell('fig-tete', 2, 1);
+  // Le salaire cible égal à l'actuel (prédiction plus basse, salaire gardé) : une seule étiquette.
+  const egaux = reel != null && cible === reel;
+  const xs = egaux ? [['cible', cible, `Actuel = cible ${mad(cible)}`]]
+    : [reel != null ? ['actuel', reel, `Actuel ${mad(reel)}`] : null,
+      cible != null ? ['cible', cible, `Cible ${mad(cible)}`] : null].filter(Boolean);
+  const proches = xs.length === 2 && Math.abs(pos(xs[0][1]) - pos(xs[1][1])) < 18;
+  xs.sort((a, b) => a[1] - b[1]).forEach(([cls, v, text], i) =>
+    tete.append(label(v, text, cls + ' ' + (proches ? (i === 0 ? 'upto' : 'from') : centre(pos(v))))));
+  // Les pointillés qui relient le point et le trait d'une ligne à l'autre.
+  const guides = cell('fig-guides', 2, 1);
+  if (reel != null) guides.append(trait(reel, 'guide g-actuel'));
+  if (cible != null) guides.append(trait(cible, 'guide g-cible'));
+  // Une ligne de la figure : son nom à gauche, sa piste au milieu, sa synthèse à droite.
+  const ligne = (row, nom, sous, remplir, statNom, statValeur) => {
+    const n = cell('fig-nom', 1, row); n.append(node('strong', nom), node('small', sous));
+    const piste = cell('fig-piste', 2, row); remplir(piste);
+    const s = cell('fig-stat', 3, row);
+    if (statValeur) s.append(node('small', statNom), node('strong', statValeur));
+  };
+  const marqueurs = (piste, moustaches) => {
+    if (moustaches && avecPredit) piste.append(zone(r.low, r.high, 'habituelle'));
+    if (reel != null) piste.append(trait(reel, 'm-actuel'));
+    if (cible != null) piste.append(trait(cible, 'm-cible'));
+  };
+  const fleche = (a, b, f) => a != null && b != null && f(a) !== f(b) ? `${f(a)} → ${f(b)}` : a != null ? f(a) : b != null ? f(b) : '';
+  if (band) {
+    const compa = v => v == null || !band.Mid ? null : ratio(v / band.Mid);
+    ligne(2, 'Grille du poste', 'Min · Mid · Max', piste => {
+      piste.append(zone(band.Min, band.Max, 'ref'), trait(band.Mid, 'milieu'),
+        label(band.Min, `Min ${mad(band.Min)}`, 'bas ' + bout(band.Min, true)),
+        label(band.Max, `Max ${mad(band.Max)}`, 'bas ' + bout(band.Max, false)),
+        label(band.Mid, `Mid ${mad(band.Mid)}`, 'haut ' + centre(pos(band.Mid))));
+      marqueurs(piste, true);
+    }, 'Compa-ratio', fleche(compa(reel), compa(cible), x => x));
   }
-  if (reel != null) {
-    // Le salaire actuel s'écrit sous son trait, centré ; près d'un bord, il part vers l'intérieur.
-    const x = pos(reel);
-    track.append(at(node('span', '', 'tick'), '--x', x), value(reel, 'real ' + (x < 12 ? 'from' : x > 88 ? 'upto' : 'mid'), `Salaire actuel ${mad(reel)}`));
+  if (pairs) {
+    ligne(3, 'Comparables', `P25 · Médiane · P75 · ${fmt(pairs.count)} pers.`, piste => {
+      piste.append(zone(pairs.p25, pairs.p75, 'ref'));
+      if (negoOk) piste.append(zone(nego.low, nego.high, 'nego'));
+      piste.append(trait(pairs.median, 'milieu'),
+        label(pairs.p25, `P25 ${mad(pairs.p25)}`, 'bas ' + bout(pairs.p25, true)),
+        label(pairs.p75, `P75 ${mad(pairs.p75)}`, 'bas ' + bout(pairs.p75, false)),
+        label(pairs.median, `Médiane ${mad(pairs.median)}`, 'haut ' + centre(pos(pairs.median))));
+      marqueurs(piste, false);
+    }, 'Rang parmi eux', fleche(rang(reel, pairs), rang(cible, pairs), x => x));
   }
-  $('key-target').hidden = $('key-range').hidden = !avecPredit;
+  // L'axe, en milliers de MAD.
+  const axe = cell('fig-axe', 2, 4), pas = pasAxe(hi - lo);
+  for (let v = Math.ceil(lo / pas) * pas; v <= hi; v += pas) {
+    axe.append(label(v, `${fmt(Math.round(v / 1000))} k`, 'grad ' + centre(pos(v))));
+  }
+  fig.classList.toggle('sans-tete', !xs.length);
+  $('key-target').hidden = cible == null;
   $('key-real').hidden = reel == null;
-  ruler.append(track);
+  $('key-range').hidden = !avecPredit;
+  $('key-nego').hidden = !negoOk;
 }
 // Le profil en une ligne : métier, niveau, ancienneté, entité.
 const ligneProfil = p => [`${p.job_family} · Niveau ${p.niveau}`,
@@ -181,9 +259,7 @@ function renderReperes(comp, titre, salaire, quoi, nego, band) {
   if (!comp) return;
   $('rep-titre').textContent = titre;
   const sans = !comp.available || comp.masked;
-  $('rep-stats').hidden = sans;
   $('rep-scope').textContent = comp.available ? `· ${comp.scope}${comp.masked ? '' : ` · ${fmt(comp.count)} personnes`}` : '';
-  if (!sans) { $('rep-p25').textContent = madU(comp.p25); $('rep-median').textContent = madU(comp.median); $('rep-p75').textContent = madU(comp.p75); }
   // Deux lignes au plus. Sans comparables : d'abord pourquoi (pas d'entité, ou moins de personnes que le seuil).
   const lignes = [];
   if (!comp.available) lignes.push(comp.reason);
@@ -421,7 +497,7 @@ function renderNouveau(data) {
   $('predicted-note').textContent = notePredit(r);
   $('flag').hidden = true;
   $('predit-titre').textContent = 'Salaire prédit';
-  renderRuler(band, r, null);
+  renderFigure(band, r, r.predicted, null, data.comparables, data.negociation);
   renderReperes(data.comparables, 'Comparables', r.predicted, 'Salaire prédit', data.negociation, band);
   proposerIvFr(data.iv_fr);
   majCible();
@@ -454,7 +530,10 @@ function renderSalarie(data, message, modifiees) {
   $('predicted-note').textContent = r ? notePredit(r) : message || '';
   renderFlag(r || {});
   // La figure n'a de sens qu'avec un salaire prédit à placer dans la grille.
-  if (r && r.predicted != null) renderRuler(data.band, r, salarie.salary); else $('figure').hidden = true;
+  // La figure : avec un salaire prédit, la grille cible, le salaire retenu (le point) et le salaire actuel (le
+  // trait) ; sans, la grille et les comparables du salarié aujourd'hui, avec son seul salaire actuel.
+  if (r && r.predicted != null) renderFigure(data.band, r, salaireRetenu(r), salarie.salary, data.comparables, data.negociation);
+  else renderFigure(salarie.band, null, null, salarie.salary, salarie.comparables);
   // Les repères internes : ceux du profil de la cible et la place du salaire retenu ; sans cible calculée,
   // ceux du salarié aujourd'hui et la place de son salaire actuel.
   if (data) renderReperes(data.comparables, 'Comparables', r.predicted != null ? salaireRetenu(r) : null,
