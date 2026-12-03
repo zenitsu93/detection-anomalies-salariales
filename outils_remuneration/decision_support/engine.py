@@ -61,6 +61,26 @@ COLONNES_MENSUELLES = ("FR_Mensuel", "IV_Mensuel")
 # Le net mensuel est, pour l'instant, un simple pourcentage du brut mensuel : 20 560 net pour 384 314 brut
 # par an, soit 0,64197. Calcul provisoire : le vrai calcul (cotisations, impôt) viendra après.
 NET_SUR_BRUT = 0.64197
+# Les repères internes (demande du 02/12/2026, d'après les règles de proposition de la N+2) :
+# - les comparables : même entité et même poste en priorité, puis même entité et même niveau. L'entité est la
+#   plus fine que donne le fichier des salariés (N4, sinon N3, sinon N2, sinon N1) ; le poste est le code poste
+#   (Code_Poste) s'il existe, sinon l'intitulé (Job_Title). Le salarié lui-même n'est jamais son propre comparable ;
+# - sous le seuil de confidentialité (seuil_confidentialite dans config/rules.yaml), les statistiques sont
+#   masquées : avec trop peu de personnes, on devinerait un salaire ;
+# - la fourchette de négociation : la partie commune entre la grille cible (Min à Max) et l'intervalle P25-P75 des
+#   comparables. Pas de comparables ou pas de recoupement : la fourchette reste « à arbitrer ».
+ENTITES = ("Entite_N4", "Entite_N3", "Entite_N2", "Entite_N1")
+POSTES = ("Code_Poste", "Job_Title")
+# Le seuil de confidentialité par défaut, si config/rules.yaml n'en donne pas. Valeur à confirmer par le métier.
+SEUIL_CONFIDENTIALITE = 5
+# Le taux de bonus cible de chaque niveau (input/taux_bonus.xlsx : Niveau, Taux ; 0,15 = 15 %). Le bonus cible
+# se calcule sur le salaire annuel de référence (brut + FR + IV annuels). Un niveau absent de la table n'a pas
+# de bonus « Non disponible » : ce n'est pas 0 %.
+FICHIER_TAUX = "taux_bonus.xlsx"
+# L'IV et le FR (demande du 02/12/2026) : un seul barème, par code poste (input/bareme_iv_fr.xlsx : Code_Poste,
+# Intitule, IV_Bareme, FR_Bareme), en MAD par mois. Il ne liste que les postes qui ont un barème. Un poste absent
+# n'en a pas : son IV et son FR valent 0. Il n'y a pas de barème par niveau.
+FICHIER_BAREME = "bareme_iv_fr.xlsx"
 # Le périmètre d'un groupe de collègues, écrit en clair colonne par colonne.
 SCOPE = {"Niveau": "même niveau", "Job_Family": "même métier", "Anciennete_Bucket": "ancienneté {} ans"}
 # Les colonnes que le modèle calcule, et ce que la page demande à la place : on saisit « BAC+5 », pas
@@ -163,21 +183,65 @@ def preparer_fichier_employes(table):
     return table
 
 
-def calcul_simple(brut, fr_mensuel, iv_mensuel):
+def calcul_simple(brut, fr_mensuel, iv_mensuel, taux=None):
     """Les montants d'une situation (actuelle ou cible), en MAD entiers, à partir du salaire brut annuel et
     des deux montants mensuels. CALCUL PROVISOIRE (demande du 01/12/2026) : le vrai calcul viendra après.
     - FR et IV annuels : le mensuel × 12 ;
     - salaire annuel de référence : brut + FR annuel + IV annuel ;
     - salaire net mensuel : le brut mensuel × NET_SUR_BRUT ;
-    - salaire net mensuel global : le net mensuel + FR mensuel + IV mensuel.
-    Exemple : brut 384 314, FR 2 000 / mois, IV 3 000 / mois -> FR annuel 24 000, IV annuel 36 000,
-    référence 444 314, net 20 560, net global 25 560."""
+    - salaire net mensuel global : le net mensuel + FR mensuel + IV mensuel ;
+    - bonus cible annuel (depuis le 02/12/2026) : le taux du niveau × le salaire annuel de référence ;
+    - total cash cible annuel : le salaire annuel de référence + le bonus cible.
+    Sans taux pour le niveau, le bonus et le total cash sont None (« Non disponible »), pas 0.
+    Exemple : brut 384 314, FR 2 000 / mois, IV 3 000 / mois, taux 0,15 -> FR annuel 24 000, IV annuel 36 000,
+    référence 444 314, net 20 560, net global 25 560, bonus 66 647, total cash 510 961."""
     fr, iv = fr_mensuel or 0, iv_mensuel or 0
     net = brut / 12 * NET_SUR_BRUT
+    reference = brut + (fr + iv) * 12
+    bonus = None if taux is None else taux * reference
     return {"brut": round(brut), "fr_mensuel": round(fr), "iv_mensuel": round(iv),
             "fr_annuel": round(fr * 12), "iv_annuel": round(iv * 12),
-            "reference": round(brut + (fr + iv) * 12), "net_mensuel": round(net),
-            "net_global": round(net + fr + iv)}
+            "reference": round(reference), "net_mensuel": round(net),
+            "net_global": round(net + fr + iv), "taux": taux,
+            "bonus": None if bonus is None else round(bonus),
+            "cash": None if bonus is None else round(reference + bonus)}
+
+
+def lire_taux(table):
+    """Le taux de bonus cible de chaque niveau, lu dans la table Niveau / Taux. Un taux écrit 15 (en %) au
+    lieu de 0,15 est refusé : la table doit écrire les taux en fraction (0,15 = 15 %), sinon le bonus serait
+    100 fois trop grand. Une ligne sans taux est ignorée (niveau « non renseigné »)."""
+    if table is None:
+        return {}
+    manque = {"Niveau", "Taux"} - set(table.columns)
+    if manque:
+        raise ValueError(f"Taux de bonus : colonnes absentes : {', '.join(sorted(manque))}.")
+    taux = {}
+    for niveau, valeur in zip(table.Niveau, pd.to_numeric(table.Taux, errors="coerce")):
+        if pd.isna(valeur) or key(niveau) == "":
+            continue
+        if not 0 <= valeur <= 1:
+            raise ValueError(f"Taux de bonus du niveau {key(niveau)} : {valeur:g} n'est pas une fraction (0,15 = 15 %).")
+        taux[key(niveau)] = float(valeur)
+    return taux
+
+
+def lire_iv_fr(table, cle, iv, fr, nom):
+    """Une table d'IV et de FR mensuels, rangée par sa clé (le code poste ou le niveau) : {clé: (IV, FR)}.
+    Un montant vide reste None ; un montant négatif est refusé. Une clé en double garde sa première ligne."""
+    if table is None:
+        return {}
+    manque = {cle, iv, fr} - set(table.columns)
+    if manque:
+        raise ValueError(f"{nom} : colonnes absentes : {', '.join(sorted(manque))}.")
+    resultat = {}
+    for k, v_iv, v_fr in zip(table[cle], pd.to_numeric(table[iv], errors="coerce"), pd.to_numeric(table[fr], errors="coerce")):
+        if key(k) == "" or key(k) in resultat:
+            continue
+        if (pd.notna(v_iv) and v_iv < 0) or (pd.notna(v_fr) and v_fr < 0):
+            raise ValueError(f"{nom} : montant négatif pour {key(k)}.")
+        resultat[key(k)] = (None if pd.isna(v_iv) else float(v_iv), None if pd.isna(v_fr) else float(v_fr))
+    return resultat
 
 
 def number(value, name, *, optional=False):
@@ -202,8 +266,15 @@ def key(value):
 
 
 class DecisionEngine:
-    def __init__(self, employees, bands, market, rules, detection=None):
+    def __init__(self, employees, bands, market, rules, detection=None, taux=None, bareme=None):
         self.rules = dict(rules)
+        # Le barème de l'IV et du FR, par code poste (voir FICHIER_BAREME).
+        self.bareme = lire_iv_fr(bareme, "Code_Poste", "IV_Bareme", "FR_Bareme", "Barème IV / FR")
+        # Les repères internes : le seuil de confidentialité et le taux de bonus de chaque niveau.
+        self.seuil = int(self.rules.get("seuil_confidentialite", SEUIL_CONFIDENTIALITE))
+        if self.seuil < 1:
+            raise ValueError("seuil_confidentialite doit être au moins égal à 1.")
+        self.taux = lire_taux(taux)
         # Ce que la détection dit de chaque salarié, rangé par matricule (voir lire_detection). Vide si la
         # détection n'a pas encore été lancée. detection_prete passe à False le temps de la lecture du
         # fichier en arrière-plan (voir from_project).
@@ -233,6 +304,12 @@ class DecisionEngine:
         # Pourquoi ce nom de colonne : c'est celui des groupes de collègues (cohort_widening_steps).
         self.employees["Anciennete_Bucket"] = (self.employees.Anciennete.map(bucket_anciennete)
                                                if "Anciennete" in self.employees else "NA")
+        # L'entité et le poste des comparables : les colonnes les plus fines que donne le fichier, écrites en texte.
+        self.col_entite = next((c for c in ENTITES if c in self.employees and self.employees[c].notna().any()), None)
+        self.col_poste = next((c for c in POSTES if c in self.employees and self.employees[c].notna().any()), None)
+        for colonne in (self.col_entite, self.col_poste):
+            if colonne:
+                self.employees[colonne] = self.employees[colonne].map(key)
         # Le modèle du salaire prédit, appris au démarrage sur les mêmes salariés : la façon de faire du
         # modèle M5 de notebooks/Prediction_Compa_Ratio.ipynb (voir _train_regression).
         self.regression, self.regression_base = self._train_regression()
@@ -322,11 +399,16 @@ class DecisionEngine:
         rules = yaml.safe_load((root / "config" / "rules.yaml").read_text(encoding="utf-8"))["rules"]
 
         # Même lecture que src/anomaly_pretraitement.py : les fichiers d'entrée sont des fichiers Excel.
+        # Le code poste se lit en texte (format AWB0002824) : un code tout en chiffres deviendrait sinon un nombre, sans ses zéros.
         def read(name):
-            return pd.read_excel(root / "input" / name)
+            return pd.read_excel(root / "input" / name, dtype={"Code_Poste": str})
 
         market = read("market.xlsx") if (root / "input" / "market.xlsx").exists() else None
-        engine = cls(read("employes.xlsx"), read("bands.xlsx"), market, rules)
+        # La table des taux de bonus est facultative : sans elle, le bonus cible est « Non disponible ».
+        taux = read(FICHIER_TAUX) if (root / "input" / FICHIER_TAUX).exists() else None
+        # Le barème de l'IV et du FR est facultatif aussi : sans lui, l'IV et le FR valent 0.
+        bareme = read(FICHIER_BAREME) if (root / "input" / FICHIER_BAREME).exists() else None
+        engine = cls(read("employes.xlsx"), read("bands.xlsx"), market, rules, taux=taux, bareme=bareme)
 
         # Le résultat de la détection, pour la vue par salarié.
         # Pourquoi en arrière-plan : ce gros fichier Excel met une vingtaine de secondes à se lire. Lu
@@ -349,8 +431,69 @@ class DecisionEngine:
         pairs = self.bands.loc[self.bands.Job_Family.ne("") & self.bands.Niveau.ne(""), ["Job_Family", "Niveau"]]
         jobs = {job: sorted(group.Niveau.unique().tolist()) for job, group in pairs.groupby("Job_Family")}
         fields = [{**f, "options": list(f["options"])} if f["kind"] == "choice" else f for f in self.fields]
+        # Les entités proposées dans le profil (pour les comparables), triées.
+        entites = sorted(e for e in self.employees[self.col_entite].unique() if e) if self.col_entite else []
         return {"jobs": jobs, "unit": UNIT, "minimum_peers": self.minimum_peers,
-                "employees": len(self.employees), "fields": fields}
+                "employees": len(self.employees), "fields": fields, "entites": entites, "seuil": self.seuil}
+
+    def _taux(self, niveau):
+        """Le taux de bonus cible du niveau, ou None s'il n'est pas dans la table."""
+        return self.taux.get(key(niveau))
+
+    def _iv_fr(self, poste=None):
+        """L'IV et le FR mensuels du barème d'un poste, ou None si le poste n'est pas connu ou n'a pas de barème.
+        Une case vide du barème vaut 0. source dit d'où ils viennent."""
+        if poste is None or key(poste) not in self.bareme:
+            return None
+        iv, fr = self.bareme[key(poste)]
+        return {"iv": round(iv or 0), "fr": round(fr or 0), "source": f"barème du poste {key(poste)}"}
+
+    def _comparables(self, entite, niveau, poste=None, exclure=None):
+        """Les comparables internes d'un profil (voir ENTITES plus haut) : même entité et même poste si le poste
+        est connu et compte au moins self.seuil personnes, sinon même entité et même niveau. exclure : le
+        matricule du salarié, retiré de ses propres comparables.
+        Rend le nombre de personnes, le périmètre écrit en clair et, au-dessus du seuil seulement, le P25, la
+        médiane et le P75 de leurs salaires bruts annuels (en MAD). Sous le seuil : masked = True, et le nombre
+        n'est pas donné non plus (« moins de 5 »)."""
+        if not self.col_entite:
+            return {"available": False, "reason": "Le fichier des salariés n'a pas d'entité."}
+        if not key(entite):
+            return {"available": False, "reason": "Choisir l'entité dans le profil pour voir les comparables."}
+        base = self.employees.loc[self.employees[self.col_entite] == key(entite)]
+        if exclure is not None and "Matricule" in base:
+            base = base.loc[base.Matricule.map(key).str.upper() != key(exclure).upper()]
+        groupes = []
+        if poste and self.col_poste:
+            groupes.append(("même entité et même poste", base.loc[base[self.col_poste] == key(poste)]))
+        groupes.append(("même entité et même niveau", base.loc[base.Niveau == key(niveau)]))
+        for perimetre, groupe in groupes:
+            if len(groupe) >= self.seuil:
+                break
+        if len(groupe) < self.seuil:
+            return {"available": True, "masked": True, "scope": perimetre, "seuil": self.seuil}
+        quartiles = groupe.Fixe_Annuel_MAD.quantile([.25, .5, .75]).tolist()
+        return {"available": True, "masked": False, "scope": perimetre, "count": len(groupe),
+                "p25": mad(quartiles[0]), "median": mad(quartiles[1]), "p75": mad(quartiles[2])}
+
+    @staticmethod
+    def _negociation(band, comparables):
+        """La fourchette de négociation (en MAD) : la partie commune entre la grille cible (band, déjà en MAD)
+        et l'intervalle P25-P75 des comparables. Sinon, la raison pour laquelle elle reste à arbitrer."""
+        if band is None:
+            return {"low": None, "high": None, "reason": "pas de grille pour ce métier et ce niveau"}
+        if not comparables.get("available") or comparables.get("masked"):
+            return {"low": None, "high": None, "reason": "pas assez de comparables"}
+        bas, haut = max(band["Min"], comparables["p25"]), min(band["Max"], comparables["p75"])
+        if bas > haut:
+            return {"low": None, "high": None, "reason": "la grille et les comparables ne se recoupent pas"}
+        return {"low": bas, "high": haut, "reason": None}
+
+    def _ligne_salarie(self, matricule):
+        """La ligne du fichier pour un matricule, ou None."""
+        if matricule is None or "Matricule" not in self.employees:
+            return None
+        lignes = self.employees.loc[self.employees.Matricule.map(key).str.upper() == key(matricule).upper()]
+        return None if lignes.empty else lignes.iloc[0]
 
     def _reference(self, table, profile, columns):
         # Rend les montants de la grille ou du marché pour ce métier + niveau, ou None s'ils manquent ou
@@ -405,8 +548,22 @@ class DecisionEngine:
         # Les calculs sont faits en kMAD ; la page reçoit des MAD entiers.
         for cle in ("predicted", "low", "high"):
             regression[cle] = mad(regression[cle])
-        return {"profile": profile, "unit": UNIT, "band": self._en_mad(band), "market": self._en_mad(market),
-                "peers": self._peers(profile), "regression": regression}
+        # Les repères internes du profil. Pour un salarié (matricule envoyé par la page) : il est retiré de ses
+        # comparables, et son poste compte tant que son métier et son niveau ne changent pas (sinon, ce n'est
+        # plus le même poste : on prend même entité et même niveau).
+        entite = key(payload.get("entite", ""))
+        ligne = self._ligne_salarie(payload.get("matricule"))
+        poste = None
+        if ligne is not None and self.col_poste and ligne.Job_Family == job and ligne.Niveau == niveau:
+            poste = ligne[self.col_poste]
+        comparables = self._comparables(entite, niveau, poste, None if ligne is None else ligne.Matricule)
+        band_mad = self._en_mad(band)
+        return {"profile": {**profile, "entite": entite}, "unit": UNIT, "band": band_mad, "market": self._en_mad(market),
+                "peers": self._peers(profile), "regression": regression,
+                "comparables": comparables, "negociation": self._negociation(band_mad, comparables),
+                # L'IV et le FR du barème du poste de la cible (le poste du salarié tant que son métier et son
+                # niveau ne changent pas). None : poste inconnu ou sans barème.
+                "iv_fr": self._iv_fr(poste)}
 
     @staticmethod
     def _en_mad(montants):
@@ -414,12 +571,14 @@ class DecisionEngine:
 
     def simuler(self, payload):
         """La situation cible : les montants recalculés quand on change le brut, le FR ou l'IV mensuel
-        (voir calcul_simple). Les montants arrivent et repartent en MAD."""
+        (voir calcul_simple). Les montants arrivent et repartent en MAD. Le niveau de la cible donne le taux
+        du bonus cible."""
         if not isinstance(payload, dict):
             raise ValueError("La simulation doit être un objet.")
         return calcul_simple(number(payload.get("brut"), "Salaire brut annuel"),
                              number(payload.get("fr_mensuel"), "FR mensuel", optional=True),
-                             number(payload.get("iv_mensuel"), "IV mensuel", optional=True))
+                             number(payload.get("iv_mensuel"), "IV mensuel", optional=True),
+                             self._taux(payload.get("niveau")))
 
     def _noms(self, table):
         """Le nom de chaque salarié, écrit « Nom Prénom ». Pourquoi chercher plusieurs colonnes : selon le
@@ -476,7 +635,10 @@ class DecisionEngine:
             valeur = pd.to_numeric(valeur, errors="coerce")
             return None if pd.isna(valeur) or not math.isfinite(valeur) else round(float(valeur), 2)
 
-        profil = {"job_family": ligne.Job_Family, "niveau": ligne.Niveau, "seniority": nombre(ligne.get("Anciennete"))}
+        # L'entité (la plus fine du fichier) fait partie du profil : elle choisit les comparables.
+        entite_cle = key(ligne.get(self.col_entite)) if self.col_entite else ""
+        profil = {"job_family": ligne.Job_Family, "niveau": ligne.Niveau, "seniority": nombre(ligne.get("Anciennete")),
+                  "entite": entite_cle}
         for field in self.fields:
             valeur = ligne.get(field["name"])
             if field["kind"] == "choice":
@@ -500,15 +662,34 @@ class DecisionEngine:
         # déduit (calcul_simple). Pas de salaire prédit ici : pour un salarié qu'on connaît, le salaire
         # actuel est celui du fichier. Le salaire prédit sert à la situation cible (profil modifié) et au
         # nouveau collaborateur.
-        fr, iv = nombre(ligne.get("FR_Mensuel")), nombre(ligne.get("IV_Mensuel"))
-        actuelle = calcul_simple(mad(salaire), fr, iv)
+        poste = ligne.get(self.col_poste) if self.col_poste else None
+        # Son FR et son IV mensuels (règle du 02/12/2026) : ceux du fichier s'il les donne ; sinon le barème de son
+        # code poste ; sinon 0 (poste sans barème). Pourquoi 0 et non « non renseigné » : un poste qui n'est pas
+        # dans le barème n'a pas de FR ni d'IV (sa décision). source dit d'où vient chaque montant.
+        bareme = self.bareme.get(key(poste)) if poste is not None and self.col_poste == "Code_Poste" else None
+        montants, sources = {}, {}
+        for nom_col, rang, cle_montant in (("FR_Mensuel", 1, "fr"), ("IV_Mensuel", 0, "iv")):
+            valeur = nombre(ligne.get(nom_col))
+            if valeur is not None:
+                montants[cle_montant], sources[cle_montant] = valeur, "fichier"
+            elif bareme is not None:
+                montants[cle_montant], sources[cle_montant] = bareme[rang] or 0, "barème"
+            else:
+                montants[cle_montant], sources[cle_montant] = 0, "sans barème"
+        fr, iv = montants["fr"], montants["iv"]
+        actuelle = calcul_simple(mad(salaire), fr, iv, self._taux(ligne.Niveau))
+        # Ses comparables aujourd'hui : même entité et même poste, sinon même entité et même niveau, sans lui.
+        comparables = self._comparables(entite_cle, ligne.Niveau, poste, ligne.Matricule)
         return {"matricule": key(ligne.Matricule), "nom": nom or None,
                 "entite": None if pd.isna(entite) else str(entite), "profile": profil,
                 "salary": mad(salaire), "mid": mad(mid), "compa": round(salaire / mid, 2) if mid else None,
-                # None = « non renseigné » dans le fichier, différent de 0.
                 # La grille de son poste, pour la figure (MAD).
                 "band": self._en_mad(self._reference(self.bands, {"job_family": ligne.Job_Family, "niveau": ligne.Niveau}, ["Min", "Mid", "Max"])),
-                "fr_renseigne": fr is not None, "iv_renseigne": iv is not None, "actuelle": actuelle,
+                # Le FR et l'IV ont toujours une valeur depuis le 02/12/2026 (barème, sinon 0) ; fr_source et
+                # iv_source disent d'où elle vient : « fichier », « barème » ou « sans barème ».
+                "fr_renseigne": True, "iv_renseigne": True, "fr_source": sources["fr"], "iv_source": sources["iv"],
+                "actuelle": actuelle,
+                "comparables": comparables,
                 "detection": self._detection(cle), "detection_loading": not self.detection_prete}
 
     def _detection(self, cle):

@@ -117,7 +117,8 @@ const at = (el, name, value) => { el.style.setProperty(name, value + '%'); retur
 // Pourquoi style.setProperty : la CSP interdit les attributs style, pas le CSSOM.
 function renderRuler(band, r, reel) {
   const ruler = $('ruler'); ruler.replaceChildren();
-  $('ruler-card').hidden = !band;
+  // Seule la figure se cache sans grille : les repères internes, à côté, restent.
+  $('figure').hidden = !band;
   if (!band) return;
   const values = [band.Min, band.Max, r.low, r.high, reel].filter(v => v != null);
   let lo = Math.min(...values), hi = Math.max(...values);
@@ -147,9 +148,70 @@ function renderRuler(band, r, reel) {
   $('key-real').hidden = reel == null;
   ruler.append(track);
 }
-// Le profil en une ligne : métier, niveau, ancienneté.
+// Le profil en une ligne : métier, niveau, ancienneté, entité.
 const ligneProfil = p => [`${p.job_family} · Niveau ${p.niveau}`,
-  p.seniority == null || p.seniority === '' ? null : `${fmt(Number(p.seniority))} ${p.seniority < 2 ? 'an' : 'ans'} d’ancienneté`].filter(Boolean).join(' · ');
+  p.seniority == null || p.seniority === '' ? null : `${fmt(Number(p.seniority))} ${p.seniority < 2 ? 'an' : 'ans'} d’ancienneté`,
+  p.entite || null].filter(Boolean).join(' · ');
+// Un montant qui peut manquer (le bonus sans taux pour le niveau) : « Non disponible », jamais 0.
+const madN = value => value == null ? 'Non disponible' : madU(value);
+// Le nom de la ligne du bonus porte le taux du niveau : « Bonus cible annuel (20 %) ».
+const pourcent = taux => new Intl.NumberFormat('fr-FR', {style: 'percent', maximumFractionDigits: 2}).format(taux);
+const nomBonus = taux => taux == null ? 'Bonus cible annuel' : `Bonus cible annuel (${pourcent(taux)})`;
+
+// ---------- Les repères internes (depuis le 02/12/2026) ----------
+// D'après les règles de proposition de la N+2 : les comparables (même entité et même poste, sinon même entité
+// et même niveau, le salarié lui-même retiré), leurs salaires P25, médiane et P75 (masqués sous le seuil de
+// confidentialité), la fourchette de négociation (la grille cible ∩ P25-P75 des comparables) et la place du
+// salaire retenu dans cette fourchette et dans la grille. Ce sont des repères : ils ne changent pas le salaire.
+// La place d'un salaire parmi les comparables, en quartiles.
+function placeParmi(v, c) {
+  if (v < c.p25) return 'sous le P25 des comparables';
+  if (v <= c.median) return 'entre le P25 et la médiane des comparables';
+  if (v <= c.p75) return 'entre la médiane et le P75 des comparables';
+  return 'au-dessus du P75 des comparables';
+}
+// Un écart en pourcentage, avec son signe : « −7 % ».
+// Arrondi à l'entier : la place est un repère, pas une mesure au centième.
+const ecartPct = (v, ref) => `${signe(Math.round((v - ref) / ref * 100))} %`;
+// comp : les comparables ; titre : de qui ; salaire / quoi : le salaire à placer et son nom (« Salaire actuel »,
+// « Salaire retenu »...) ; nego et band : la fourchette de négociation et la grille cible (situation cible
+// seulement : sans elles, la deuxième ligne dit où se place le salaire parmi les comparables).
+function renderReperes(comp, titre, salaire, quoi, nego, band) {
+  $('reperes').hidden = !comp;
+  if (!comp) return;
+  $('rep-titre').textContent = titre;
+  const sans = !comp.available || comp.masked;
+  $('rep-stats').hidden = sans;
+  $('rep-scope').textContent = comp.available ? `· ${comp.scope}${comp.masked ? '' : ` · ${fmt(comp.count)} personnes`}` : '';
+  if (!sans) { $('rep-p25').textContent = madU(comp.p25); $('rep-median').textContent = madU(comp.median); $('rep-p75').textContent = madU(comp.p75); }
+  // Deux lignes au plus. Sans comparables : d'abord pourquoi (pas d'entité, ou moins de personnes que le seuil).
+  const lignes = [];
+  if (!comp.available) lignes.push(comp.reason);
+  else if (comp.masked) lignes.push(`Moins de ${comp.seuil} comparables : leurs salaires sont masqués (confidentialité)${nego ? ', fourchette de négociation à arbitrer' : ''}.`);
+  if (nego === undefined) {
+    // Situation actuelle : où se place le salaire actuel parmi ses comparables.
+    if (!sans && salaire != null) lignes.push(`${quoi} : ${placeParmi(salaire, comp)}.`);
+  } else {
+    // Situation cible : la fourchette de négociation, puis la place du salaire.
+    if (!sans) lignes.push(nego.low == null ? `Fourchette de négociation : à arbitrer (${nego.reason}).`
+      : `Fourchette de négociation : ${mad(nego.low)} à ${madU(nego.high)}.`);
+    if (salaire != null) {
+      const morceaux = [];
+      if (nego.low != null) {
+        morceaux.push(salaire < nego.low ? `sous la fourchette (${ecartPct(salaire, nego.low)})`
+          : salaire > nego.high ? `au-dessus de la fourchette (${ecartPct(salaire, nego.high)})` : 'dans la fourchette');
+      } else if (!sans) {
+        morceaux.push(placeParmi(salaire, comp));
+      }
+      if (band && salaire > band.Max) morceaux.push('au-dessus du Max de la grille cible');
+      else if (band && salaire < band.Min) morceaux.push('sous le Min de la grille cible');
+      else if (band && nego.low == null) morceaux.push('dans la grille cible');
+      if (morceaux.length) lignes.push(`${quoi} : ${morceaux.join(', ')}.`);
+    }
+  }
+  $('rep-ligne1').textContent = lignes[0] || '';
+  $('rep-ligne2').textContent = lignes[1] || '';
+}
 // La phrase sous un salaire prédit : sa fourchette habituelle et, s'il manque une information, laquelle.
 // Sans salaire prédit, la phrase dit pourquoi.
 const notePredit = r => r.predicted != null ? `Fourchette habituelle pour ce profil : entre ${madU(r.low)} et ${madU(r.high)}.`
@@ -174,11 +236,16 @@ function renderFlag(r) {
 }
 
 // ---------- Les montants de la situation actuelle et de la situation cible ----------
-// Les lignes du tableau, dans l'ordre de lecture. Le FR et l'IV se paient chaque mois, en MAD ; l'annuel est
-// le mensuel × 12. Le salaire annuel de référence est le brut + le FR annuel + l'IV annuel.
+// Les lignes du tableau, dans l'ordre de lecture. Le FR et l'IV se paient chaque mois, en MAD. Le salaire
+// annuel de référence est le brut + (FR + IV mensuels) × 12.
+// Depuis le 02/12/2026, le package : le bonus cible (le taux du niveau × le salaire annuel de référence) et le
+// total cash cible (référence + bonus). Sans taux pour le niveau : « Non disponible ».
+// Les lignes « FR annuel » et « IV annuel » sont retirées le 02/12/2026, à sa demande : elles répétaient le
+// mensuel × 12. Le calcul (calcul_simple dans engine.py) les compte toujours dans la référence.
 const LIGNES = [['brut', 'Salaire brut annuel'], ['fr_mensuel', 'FR mensuel'], ['iv_mensuel', 'IV mensuel'],
-  ['fr_annuel', 'FR annuel'], ['iv_annuel', 'IV annuel'], ['reference', 'Salaire annuel de référence'],
-  ['net_mensuel', 'Salaire net mensuel'], ['net_global', 'Salaire net mensuel global']];
+  ['reference', 'Salaire annuel de référence'],
+  ['net_mensuel', 'Salaire net mensuel'], ['net_global', 'Salaire net mensuel global'],
+  ['bonus', 'Bonus cible annuel'], ['cash', 'Total cash cible annuel']];
 // La situation cible : les cellules de montant (pour les remplir) et les deux cases FR / IV mensuels.
 let cellules = {}, cibleSim = null, revisionCible = 0;
 function renderActuelle() {
@@ -187,10 +254,13 @@ function renderActuelle() {
   $('actuelle-salaire').textContent = mad(salarie.salary);
   $('actuelle-note').textContent = salarie.compa == null ? 'Pas de grille pour ce métier et ce niveau.'
     : `Position dans la grille : ${fmt(salarie.compa)} (milieu de la grille : ${madU(salarie.mid)}).`;
+  // D'où viennent le FR et l'IV (depuis le 02/12/2026) : le barème de son code poste, sinon 0 (« sans barème »).
+  const ORIGINE = {'barème': 'barème du poste', 'sans barème': 'poste sans barème'};
   table.replaceChildren(...LIGNES.map(([cle, nom]) => {
-    const manque = (cle === 'fr_mensuel' && !salarie.fr_renseigne) || (cle === 'iv_mensuel' && !salarie.iv_renseigne);
-    const tr = document.createElement('tr');
-    tr.append(node('th', nom), node('td', manque ? 'Non renseigné' : madU(a[cle])));
+    const tr = document.createElement('tr'), th = node('th', cle === 'bonus' ? nomBonus(a.taux) : nom);
+    const origine = cle === 'fr_mensuel' ? salarie.fr_source : cle === 'iv_mensuel' ? salarie.iv_source : null;
+    if (ORIGINE[origine]) th.append(' ', node('span', ORIGINE[origine], 'propose'));
+    tr.append(th, node('td', madN(a[cle])));
     return tr;
   }));
 }
@@ -198,25 +268,42 @@ function renderActuelle() {
 // pour l'IV mensuels. Ces deux cases ne font pas partie du profil : on les change dans la situation cible, et
 // les autres montants se recalculent. Pour un salarié, elles partent des valeurs du fichier ; pour un nouveau
 // collaborateur, elles partent vides.
-// Une case pour le FR ou l'IV mensuel : vide au départ pour un nouveau collaborateur, la valeur du fichier
-// pour un salarié. Elle recalcule les montants quand on la valide.
+// Une case pour le FR ou l'IV mensuel : pour un salarié, son montant actuel (barème de son poste, sinon 0) ;
+// pour un nouveau collaborateur, 0 (son poste n'est pas connu, donc pas de barème). Depuis le 02/12/2026, une
+// absence de barème vaut 0, plus « non renseigné ».
 function caseMensuelle(cle, nom) {
   const entree = document.createElement('input');
-  Object.assign(entree, {type: 'number', min: 0, step: 1, id: 'cible-' + cle, placeholder: 'Non renseigné',
-    value: salarie && salarie[cle === 'fr_mensuel' ? 'fr_renseigne' : 'iv_renseigne'] ? salarie.actuelle[cle] : ''});
+  Object.assign(entree, {type: 'number', min: 0, step: 1, id: 'cible-' + cle, placeholder: '0',
+    value: salarie ? salarie.actuelle[cle] : 0});
   entree.setAttribute('aria-label', nom + ', en MAD');
   entree.addEventListener('change', majCible);
   return entree;
 }
-// Les six cartes du nouveau collaborateur, dans l'ordre de lecture. Le FR et l'IV annuels s'écrivent sous
-// leur carte mensuelle (« soit 24 000 MAD par an »), plutôt que dans deux cartes de plus.
+// ---------- Le barème du poste de la cible (depuis le 02/12/2026) ----------
+// Un seul barème, par code poste (input/bareme_iv_fr.xlsx) ; pas de barème par niveau. Quand le poste de la
+// cible est connu (le salarié garde son métier et son niveau) et qu'il a un barème, ses montants s'écrivent à
+// côté du nom de la case (« barème : 2 000 »), pour comparer avec la case. Rien ne remplace ce qui est dans la
+// case, et rien ne se recalcule (règle du 01/12/2026).
+const CLE_PROPOSEE = {fr_mensuel: 'fr', iv_mensuel: 'iv'};
+function proposerIvFr(p) {
+  for (const [cle, champ] of Object.entries(CLE_PROPOSEE)) {
+    const c = cellules[cle];
+    if (!c || !c.source) continue;
+    c.source.textContent = p ? `barème : ${mad(p[champ])}` : '';
+    c.source.title = p ? `D’après le ${p.source}` : '';
+  }
+}
+// Les huit cartes du nouveau collaborateur, dans l'ordre de lecture. Les cartes FR et IV se remplissent (annuel
+// vaut seulement « carte à saisir » : le FR et l'IV annuels ne s'écrivent plus nulle part, depuis le 02/12/2026).
 const TUILES = [
   {cle: 'brut', nom: 'Salaire brut annuel', note: 'Le salaire prédit pour ce profil'},
   {cle: 'fr_mensuel', nom: 'FR mensuel', annuel: 'fr_annuel'},
   {cle: 'iv_mensuel', nom: 'IV mensuel', annuel: 'iv_annuel'},
   {cle: 'reference', nom: 'Salaire annuel de référence', note: 'Brut + FR et IV annuels'},
   {cle: 'net_mensuel', nom: 'Salaire net mensuel', note: 'Calcul provisoire'},
-  {cle: 'net_global', nom: 'Salaire net mensuel global', note: 'Net + FR et IV mensuels'}];
+  {cle: 'net_global', nom: 'Salaire net mensuel global', note: 'Net + FR et IV mensuels'},
+  {cle: 'bonus', nom: 'Bonus cible annuel', note: 'Taux du niveau × salaire de référence'},
+  {cle: 'cash', nom: 'Total cash cible annuel', note: 'Référence + bonus cible'}];
 function construireTuiles() {
   cellules = {};
   // Une seule présentation à la fois : le tableau du mode salarié est vidé (ses cases FR / IV ont les mêmes noms).
@@ -228,15 +315,15 @@ function construireTuiles() {
     if (t.annuel) {
       entree = caseMensuelle(t.cle, t.nom);
       valeur.append(entree, node('span', 'MAD / mois', 'tuile-unite'));
-      // L'équivalent annuel, sous la case : recalculé avec les autres montants.
-      const annuel = node('span', '');
-      note.append(annuel);
-      cellules[t.annuel] = {tr: annuel, montant: annuel, delta: node('small', ''), entree: null, format: v => `Soit ${madU(v)} par an`};
     } else {
       valeur.append(montant);
     }
-    carte.append(node('p', t.nom, 'tuile-nom'), valeur, note);
-    cellules[t.cle] = {tr: carte, montant, delta: node('small', ''), entree};
+    const nom = node('p', t.nom, 'tuile-nom');
+    // Sous les cartes FR et IV : d'où vient le montant proposé (barème du poste ou table du niveau).
+    const source = t.annuel ? node('span', '', 'propose') : null;
+    if (source) note.prepend(source);
+    carte.append(nom, valeur, note);
+    cellules[t.cle] = {tr: carte, montant, delta: node('small', ''), entree, th: nom, source};
     return carte;
   }));
 }
@@ -251,16 +338,20 @@ function construireCible() {
     const delta = node('small', '', 'delta'), montant = node('span', '', 'montant');
     // L'écart (ou « Actuel : ... » pour une case) s'écrit devant le montant, sur la même ligne.
     td.append(delta, entree || montant);
-    cellules[cle] = {tr, montant, delta, entree};
-    tr.append(node('th', nom), td);
+    const th = node('th', nom);
+    // À côté du nom des cases FR et IV : le montant proposé et d'où il vient.
+    const source = entree ? node('span', '', 'propose') : null;
+    if (source) th.append(' ', source);
+    cellules[cle] = {tr, montant, delta, entree, th, source};
+    tr.append(th, td);
     return tr;
   }));
 }
 // Ce qu'un FR ou un IV mensuel modifié changerait. Pour l'instant (demande du 01/12/2026), on ne le calcule
 // pas et on ne le signale pas : aucune couleur. Le calcul viendra après. La liste sert seulement à écrire
 // « Actuel : ... » devant une case FR ou IV modifiée.
-const TOUCHES = {fr_mensuel: ['fr_mensuel', 'fr_annuel', 'reference', 'net_global'],
-                 iv_mensuel: ['iv_mensuel', 'iv_annuel', 'reference', 'net_global']};
+const TOUCHES = {fr_mensuel: ['fr_mensuel', 'reference', 'net_global'],
+                 iv_mensuel: ['iv_mensuel', 'reference', 'net_global']};
 // Recalcule les montants de la situation cible à partir du salaire brut de la cible (le salaire prédit si le
 // profil est modifié, sinon le salaire actuel). Le serveur fait un calcul banal pour l'instant (voir
 // calcul_simple dans engine.py). Le FR et l'IV tapés n'entrent PAS dans le calcul : les montants gardent le FR
@@ -280,7 +371,8 @@ async function majCible() {
   }).flatMap(cle => TOUCHES[cle]));
   $('cible-note').hidden = true;
   try {
-    cibleSim = await demander('/api/simuler', {brut, fr_mensuel: depart('fr_mensuel'), iv_mensuel: depart('iv_mensuel')});
+    // Le niveau de la cible donne le taux du bonus cible.
+    cibleSim = await demander('/api/simuler', {brut, fr_mensuel: depart('fr_mensuel'), iv_mensuel: depart('iv_mensuel'), niveau: $('niveau').value});
   } catch (error) {
     if (numero === revisionCible) { $('cible-note').textContent = error.message; $('cible-note').hidden = false; }
     return;
@@ -289,12 +381,15 @@ async function majCible() {
   const actuelle = salarie ? salarie.actuelle : null;
   for (const [cle] of LIGNES) {
     const c = cellules[cle], ecart = actuelle ? cibleSim[cle] - actuelle[cle] : 0;
-    // change : le salaire brut fait bouger ce montant (calculé) ; touche : le FR ou l'IV tapé le ferait bouger
-    // (pas calculé, seulement signalé en jaune).
-    const change = !!actuelle && !c.entree && cibleSim[cle] !== actuelle[cle], touche = touches.has(cle);
+    // change : le salaire brut (ou le niveau, pour le bonus) fait bouger ce montant (calculé) ; touche : le FR
+    // ou l'IV tapé le ferait bouger (pas calculé, seulement signalé en jaune). Un montant non disponible d'un
+    // côté (bonus sans taux) n'a pas d'écart.
+    const comparable = actuelle && cibleSim[cle] != null && actuelle[cle] != null;
+    const change = !!comparable && !c.entree && cibleSim[cle] !== actuelle[cle], touche = touches.has(cle);
+    if (cle === 'bonus' && c.th) c.th.textContent = nomBonus(cibleSim.taux);
     // Les cases FR et IV gardent ce qui est tapé (une case vide reste vide) ; les autres lignes s'écrivent.
     // Nouveau collaborateur : l'annuel n'est pas écrit sous la carte, puisque le FR et l'IV ne sont pas calculés.
-    if (!c.entree) c.montant.textContent = c.format ? (salarie ? c.format(cibleSim[cle]) : '') : madU(cibleSim[cle]);
+    if (!c.entree) c.montant.textContent = c.format ? (salarie ? c.format(cibleSim[cle]) : '') : madN(cibleSim[cle]);
     // Jaune : seulement les montants que le salaire brut fait changer. Le FR et l'IV tapés ne colorent rien.
     c.tr.classList.toggle('changed', change);
     // L'écart (dû au salaire brut) se lit en pourcentage de la valeur actuelle ; si elle vaut 0, en MAD. Devant
@@ -327,6 +422,8 @@ function renderNouveau(data) {
   $('flag').hidden = true;
   $('predit-titre').textContent = 'Salaire prédit';
   renderRuler(band, r, null);
+  renderReperes(data.comparables, 'Comparables', r.predicted, 'Salaire prédit', data.negociation, band);
+  proposerIvFr(data.iv_fr);
   majCible();
 }
 // Pour un salarié : à gauche la situation actuelle (le fichier). Tant que rien n'est modifié, c'est tout :
@@ -357,7 +454,13 @@ function renderSalarie(data, message, modifiees) {
   $('predicted-note').textContent = r ? notePredit(r) : message || '';
   renderFlag(r || {});
   // La figure n'a de sens qu'avec un salaire prédit à placer dans la grille.
-  if (r && r.predicted != null) renderRuler(data.band, r, salarie.salary); else $('ruler-card').hidden = true;
+  if (r && r.predicted != null) renderRuler(data.band, r, salarie.salary); else $('figure').hidden = true;
+  // Les repères internes : ceux du profil de la cible et la place du salaire retenu ; sans cible calculée,
+  // ceux du salarié aujourd'hui et la place de son salaire actuel.
+  if (data) renderReperes(data.comparables, 'Comparables', r.predicted != null ? salaireRetenu(r) : null,
+    predictionPlusBasse(r) ? 'Salaire retenu' : 'Salaire prédit', data.negociation, data.band);
+  else renderReperes(salarie.comparables, 'Comparables', salarie.salary, 'Salaire actuel');
+  if (data) proposerIvFr(data.iv_fr);
   if (modifiees) majCible();
 }
 async function demander(adresse, corps, signal) {
@@ -387,7 +490,10 @@ async function calculer() {
   controller = new AbortController();
   $('result-area').setAttribute('aria-busy', 'true');
   try {
-    const data = await demander('/api/analyze', Object.fromEntries(new FormData(form).entries()), controller.signal);
+    // Pour un salarié, son matricule part avec le profil : il est retiré de ses propres comparables.
+    const corps = Object.fromEntries(new FormData(form).entries());
+    if (mode === 'salarie' && salarie) corps.matricule = salarie.matricule;
+    const data = await demander('/api/analyze', corps, controller.signal);
     if (requestRevision !== revision) return;
     if (mode === 'nouveau') { predit = data.regression; renderNouveau(data); }
     else { predit = data.regression; renderSalarie(data, null, modifiees); }
@@ -562,6 +668,9 @@ $('mode-nouveau').addEventListener('click', () => mode !== 'nouveau' && choisirM
     $('job').replaceChildren(new Option('Choisir un métier', ''));
     for (const job of Object.keys(meta.jobs)) $('job').append(new Option(job, job));
     $('job').disabled = false; $('recherche').disabled = false;
+    // Les entités, pour les comparables internes.
+    $('entite').replaceChildren(new Option('Choisir une entité', ''), ...(meta.entites || []).map(e => new Option(e, e)));
+    $('entite').disabled = !(meta.entites || []).length;
     renderModelFields(meta.fields || []);
     for (const label of document.querySelectorAll('.unit-label')) label.textContent = meta.unit;
     $('employees-count').textContent = `${fmt(meta.employees)} salaires`;

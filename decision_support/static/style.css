@@ -168,7 +168,7 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .sim.nouveau { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); grid-template-rows: auto auto; }
 .sim.nouveau #verdict { border-right: 0; }
 .sim.nouveau .ruler-card { align-self: center; }
-.tuiles { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 12px 14px 14px; border-top: 1px solid var(--line-soft); }
+.tuiles { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 12px 14px 14px; border-top: 1px solid var(--line-soft); }
 .tuile { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 10px 14px; background: var(--panel-head); border: 1px solid var(--line-soft); border-radius: 6px; }
 /* Les cartes FR et IV se remplissent : un trait or à gauche les distingue. */
 .tuile.a-saisir { border-left: 3px solid var(--brand); }
@@ -217,18 +217,23 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
    retrait, dans les deux tableaux : une ligne en jaune, avec une case à remplir ou un écart, ne décale rien.
    Dans la situation cible, une ligne qui change par rapport à l'actuelle passe en jaune, avec son écart écrit
    devant le montant. Les cases FR et IV se modifient. */
-.lignes { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: clamp(12px, 1.5vh, 14px); }
-.lignes th, .lignes td { height: min(27px + var(--gain) * .075, 52px); padding: 0 8px; vertical-align: middle; border-top: 1px solid var(--line-soft); }
+.lignes { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: clamp(12px, 1.5vh, 14px); }
+/* Depuis le 02/12/2026, huit lignes : bonus et total cash en plus, FR et IV annuels en moins. */
+.lignes th, .lignes td { height: min(25px + var(--gain) * .07, 50px); padding: 0 8px; vertical-align: middle; border-top: 1px solid var(--line-soft); }
 .lignes th { text-align: left; font-weight: 400; color: var(--muted); }
 .lignes td { text-align: right; font-weight: 600; white-space: nowrap; }
 .lignes tr.changed th, .lignes tr.changed td { background: var(--brand-soft); }
 /* Les cases FR et IV de la situation cible : un montant comme les autres, juste entouré d'un trait fin
    pour dire qu'il se modifie. Pas de fond, pas de flèches ; le trait se renforce au survol et à la saisie. */
-.lignes td input { width: 96px; height: min(22px + var(--gain) * .03, 28px); padding: 0 6px; text-align: right; font-family: var(--font); font-weight: 600; font-size: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 6px; vertical-align: middle; -moz-appearance: textfield; }
+.lignes td input { width: 112px; height: min(21px + var(--gain) * .03, 28px); padding: 0 6px; text-align: right; font-family: var(--font); font-weight: 600; font-size: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 6px; vertical-align: middle; -moz-appearance: textfield; }
 .lignes td input::-webkit-outer-spin-button, .lignes td input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .lignes td input::placeholder { color: var(--faint); font-weight: 400; }
 .lignes td input:hover { border-color: #c4c9cf; }
 .lignes td input:focus { outline: none; border-color: var(--brand); background: var(--panel); }
+/* L'IV ou le FR proposé (barème du poste ou table du niveau), en petit à côté du nom de la case. */
+.propose { font-size: 11px; color: var(--faint); }
+.propose:empty { display: none; }
+.tuile-note .propose { display: block; }
 .delta { margin-right: 8px; font-size: 11px; font-weight: 400; color: var(--warn); }
 .delta:empty { display: none; }
 
@@ -236,6 +241,27 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 /* Une seule ligne, sur trois étages : le salaire prédit, les deux bouts de sa fourchette, puis la
    grille avec son Min et son Max dessous. */
 .ruler-card { padding: 8px 14px; align-self: center; }
+/* Avec un salarié et une cible : la figure à gauche, les repères internes à droite, sur la même hauteur. Sans
+   cible (rien de modifié) ou pour un nouveau collaborateur : les repères sous la figure. */
+.sim.deux:not(.seule) .ruler-card { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; align-items: center; }
+/* La légende de la figure tient sur une ligne, même à côté des repères. */
+.sim.deux:not(.seule) .legend { gap: 4px 12px; }
+.sim.deux:not(.seule) .ruler-card:has(#figure[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.figure { min-width: 0; }
+.figure + .reperes { margin-top: 8px; }
+.sim.deux:not(.seule) .figure + .reperes { margin-top: 0; }
+
+/* ---------- Les repères internes ---------- */
+/* Un cadre clair : les comparables (périmètre et nombre), leurs salaires en trois chiffres, puis une ou deux
+   lignes (fourchette de négociation, place du salaire). */
+.reperes { padding: 8px 12px; background: var(--panel-head); border: 1px solid var(--line-soft); border-radius: 6px; font-size: 12px; color: var(--muted); }
+.rep-titre { font-weight: 600; color: var(--ink); }
+.rep-scope { font-weight: 400; color: var(--muted); }
+.rep-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0; }
+.rep-stats dt { font-size: 11px; color: var(--faint); }
+.rep-stats dd { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.rep-ligne { color: var(--ink); }
+.rep-ligne:empty { display: none; }
 .track { position: relative; height: 66px; }
 /* Avec un salarié : un étage de plus dessous, pour écrire son salaire actuel sous le trait. */
 .track.with-real { height: 80px; }

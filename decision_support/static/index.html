@@ -61,6 +61,9 @@
           <div class="profile" id="profile-fields">
             <label class="field" for="job"><span class="field-name">Métier</span><select id="job" name="job_family" required disabled><option value="">Chargement…</option></select><span class="was"></span></label>
             <label class="field" for="niveau"><span class="field-name">Niveau</span><select id="niveau" name="niveau" required disabled><option value="">Choisir le métier</option></select><span class="was"></span></label>
+            <!-- L'entité (depuis le 02/12/2026) : elle choisit les comparables internes. Facultative : sans elle,
+                 le salaire prédit se calcule quand même, seuls les comparables manquent. -->
+            <label class="field" for="entite"><span class="field-name">Entité</span><select id="entite" name="entite" disabled><option value="">Chargement…</option></select><span class="was"></span></label>
             <label class="field" for="seniority"><span class="field-name">Ancienneté (ans)</span><input id="seniority" name="seniority" type="number" min="0" step="0.1" placeholder="Ex. 6" required><span class="was"></span></label>
           </div>
           <!-- Le pied du profil n'apparaît que si des cases sont modifiées : il dit combien, et permet de revenir
@@ -110,14 +113,31 @@
               <table class="lignes" id="cible-lignes" hidden></table>
               <p class="predicted-note" id="cible-note" hidden></p>
             </div>
+            <!-- Sous les situations : la figure, et à côté les repères internes (depuis le 02/12/2026). Sans salaire
+                 prédit (rien de modifié), il ne reste que les repères de la situation actuelle. -->
             <div id="ruler-card" class="ruler-card">
-              <div class="ruler" id="ruler"></div>
-              <ul class="legend" id="legend">
-                <li id="key-target"><i class="key target"></i><span>Salaire prédit</span></li>
-                <li id="key-real"><i class="key real"></i>Salaire actuel</li>
-                <li id="key-range"><i class="key range"></i>Fourchette habituelle pour ce profil</li>
-                <li><i class="key band"></i>Grille du poste, du Min au Max</li>
-              </ul>
+              <div class="figure" id="figure">
+                <div class="ruler" id="ruler"></div>
+                <ul class="legend" id="legend">
+                  <li id="key-target"><i class="key target"></i><span>Salaire prédit</span></li>
+                  <li id="key-real"><i class="key real"></i>Salaire actuel</li>
+                  <li id="key-range"><i class="key range"></i>Fourchette habituelle pour ce profil</li>
+                  <li><i class="key band"></i>Grille du poste, du Min au Max</li>
+                </ul>
+              </div>
+              <!-- Les repères internes : les comparables (même entité et même poste, sinon même entité et même
+                   niveau), leurs salaires (P25, médiane, P75), puis la fourchette de négociation et la place du
+                   salaire retenu. Remplis par app.js. -->
+              <aside class="reperes" id="reperes" aria-label="Repères internes" hidden>
+                <p class="rep-titre"><span id="rep-titre">Comparables internes</span> <span class="rep-scope" id="rep-scope"></span></p>
+                <dl class="rep-stats" id="rep-stats">
+                  <div><dt>P25</dt><dd id="rep-p25"></dd></div>
+                  <div><dt>Médiane</dt><dd id="rep-median"></dd></div>
+                  <div><dt>P75</dt><dd id="rep-p75"></dd></div>
+                </dl>
+                <p class="rep-ligne" id="rep-ligne1"></p>
+                <p class="rep-ligne" id="rep-ligne2"></p>
+              </aside>
             </div>
             <!-- Nouveau collaborateur : ses montants en six cartes, sous le salaire prédit et la figure. Les
                  cartes FR et IV se remplissent ; les autres se recalculent. Remplies par app.js. -->
