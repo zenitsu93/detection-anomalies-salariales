@@ -334,6 +334,7 @@ function renderActuelle() {
   const ORIGINE = {'barème': 'barème du poste', 'sans barème': 'poste sans barème'};
   table.replaceChildren(...LIGNES.map(([cle, nom]) => {
     const tr = document.createElement('tr'), th = node('th', cle === 'bonus' ? nomBonus(a.taux) : nom);
+    tr.className = 'ligne-' + cle;
     const origine = cle === 'fr_mensuel' ? salarie.fr_source : cle === 'iv_mensuel' ? salarie.iv_source : null;
     if (ORIGINE[origine]) th.append(' ', node('span', ORIGINE[origine], 'propose'));
     tr.append(th, node('td', madN(a[cle])));
@@ -410,6 +411,7 @@ function construireCible() {
   $('tuiles').replaceChildren();
   $('cible-lignes').replaceChildren(...LIGNES.map(([cle, nom]) => {
     const tr = document.createElement('tr'), td = document.createElement('td');
+    tr.className = 'ligne-' + cle;
     const entree = cle === 'fr_mensuel' || cle === 'iv_mensuel' ? caseMensuelle(cle, nom + ' de la situation cible') : null;
     const delta = node('small', '', 'delta'), montant = node('span', '', 'montant');
     // L'écart (ou « Actuel : ... » pour une case) s'écrit devant le montant, sur la même ligne.
