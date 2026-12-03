@@ -168,7 +168,7 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .sim.nouveau { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); grid-template-rows: auto auto; }
 .sim.nouveau #verdict { border-right: 0; }
 .sim.nouveau .ruler-card { align-self: center; }
-.tuiles { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 12px 14px 14px; border-top: 1px solid var(--line-soft); }
+.tuiles { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 12px 14px 14px; border-top: 1px solid var(--line-soft); }
 .tuile { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 10px 14px; background: var(--panel-head); border: 1px solid var(--line-soft); border-radius: 6px; }
 /* Les cartes FR et IV se remplissent : un trait or à gauche les distingue. */
 .tuile.a-saisir { border-left: 3px solid var(--brand); }
@@ -209,6 +209,8 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .predicted { margin: 0; font-size: min(24px + var(--gain) * .04, 38px); font-weight: 600; line-height: 1.2; }
 .predicted small { font-size: 12px; font-weight: 400; color: var(--faint); }
 .predicted-note { color: var(--muted); font-size: 12px; }
+/* Une phrase vide ne prend pas de place (la plupart du temps, depuis le 03/12/2026). */
+.predicted-note:empty { display: none; }
 /* Prédiction plus basse que le salaire actuel : elle s'écrit en petit, barrée en rouge, sous le salaire retenu. */
 .flag { margin: 1px 0 2px; font-size: 12px; color: var(--muted); }
 .flag .barre { color: var(--error); font-weight: 600; text-decoration-thickness: 1.5px; }
@@ -257,9 +259,23 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .reperes { padding: 8px 12px; background: var(--panel-head); border: 1px solid var(--line-soft); border-radius: 6px; font-size: 12px; color: var(--muted); }
 .rep-titre { font-weight: 600; color: var(--ink); }
 .rep-scope { font-weight: 400; color: var(--muted); }
-.rep-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0; }
-.rep-stats dt { font-size: 11px; color: var(--faint); }
-.rep-stats dd { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+/* La mini-figure des comparables (depuis le 03/12/2026) : chiffres au-dessus, piste, salaire dessous. */
+.rep-fig { position: relative; height: 62px; margin: 2px 4px 4px; }
+.rf-val { position: absolute; left: var(--x); top: 0; font-size: 12px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.rf-val small { font-size: 10px; font-weight: 400; color: var(--faint); }
+.rf-val.upto { transform: translateX(-100%); }
+.rf-val.mid { transform: translateX(-50%); }
+/* La médiane s'écrit sur une deuxième ligne : elle tombe souvent entre P25 et P75, trop près des deux. */
+.rf-val.rf-med { top: 14px; }
+.rf-piste { position: absolute; left: 0; right: 0; top: 30px; height: 32px; }
+/* La boîte grise dépasse la fourchette orange en haut et en bas : on voit les deux même quand elles ont les mêmes bouts. */
+.rf-boite { position: absolute; left: var(--a); width: calc(var(--b) - var(--a)); top: -1px; height: 18px; background: var(--neutral-soft); border: 1px solid #b7bdc4; }
+.rf-nego { position: absolute; left: var(--a); width: calc(var(--b) - var(--a)); top: 4px; height: 8px; box-sizing: border-box; background: var(--brand-soft); border: 1.5px solid var(--brand); }
+.rf-mediane { position: absolute; left: var(--x); top: -2px; height: 20px; width: 2px; margin-left: -1px; background: var(--ink); }
+.rf-point { position: absolute; left: var(--x); top: 3px; width: 10px; height: 10px; margin-left: -5px; background: var(--brand-dark); border-radius: 50%; box-shadow: 0 0 0 2px var(--panel); }
+.rf-salaire { top: 18px; color: var(--brand-dark); }
+/* Devant « Fourchette de négociation » : la même marque orange que dans la mini-figure. */
+.rf-cle { display: inline-block; width: 14px; height: 8px; margin-right: 5px; vertical-align: middle; background: var(--brand-soft); border: 1.5px solid var(--brand); }
 .rep-ligne { color: var(--ink); }
 .rep-ligne:empty { display: none; }
 .track { position: relative; height: 66px; }
