@@ -119,9 +119,11 @@ main { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 1
 /* Une case par ligne : son nom à gauche, la case à droite. Une case modifiée par rapport au vrai profil du
    salarié passe en jaune ; sa vraie valeur s'écrit sous son nom, sans agrandir la ligne. */
 .hint { margin-bottom: 8px; font-size: 12px; color: var(--muted); }
-.profile { display: grid; gap: min(5px + var(--gain) * .025, 14px); }
-.field { display: grid; grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 8px; align-items: center; min-width: 0; }
-.field-name { grid-column: 1; grid-row: 1 / span 2; align-self: center; font-size: clamp(12px, 1.45vh, 14px); font-weight: 600; color: var(--muted); line-height: 15px; }
+/* Les noms des cases tiennent sur une ligne (« Compétence N-1 », pas « N- » puis « 1 ») : leur colonne prend la
+   largeur du plus long nom, la même pour toutes les cases (subgrid), et les cases se partagent le reste. */
+.profile { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; row-gap: min(5px + var(--gain) * .025, 14px); }
+.field { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; grid-template-rows: auto auto; align-items: center; min-width: 0; }
+.field-name { grid-column: 1; grid-row: 1 / span 2; align-self: center; font-size: clamp(12px, 1.45vh, 14px); font-weight: 600; color: var(--muted); line-height: 15px; white-space: nowrap; }
 /* Une case modifiée : son nom remonte, et sa vraie valeur s'écrit dessous. */
 .field.changed .field-name { grid-row: 1; align-self: end; }
 .field.changed .was { align-self: start; }
@@ -241,6 +243,11 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .lignes th { text-align: left; font-weight: 400; color: var(--muted); }
 .lignes td { text-align: right; font-weight: 600; white-space: nowrap; }
 .lignes tr.changed th, .lignes tr.changed td { background: var(--brand-soft); }
+/* Même présentation que le détail du nouveau collaborateur (03/12/2026) : d'où vient un montant s'écrit sous son
+   nom, en petit, et le total cash cible annuel conclut, en gras sous un trait plein. */
+.lignes th .propose { display: block; line-height: 13px; }
+.lignes tr.ligne-cash th, .lignes tr.ligne-cash td { border-top: 2px solid var(--ink); color: var(--ink); font-weight: 600; }
+.lignes tr.ligne-cash td { font-size: 1.25em; }
 /* Les cases FR et IV de la situation cible : un montant comme les autres, juste entouré d'un trait fin
    pour dire qu'il se modifie. Pas de fond, pas de flèches ; le trait se renforce au survol et à la saisie. */
 .lignes td input { width: 112px; height: min(21px + var(--gain) * .03, 28px); padding: 0 6px; text-align: right; font-family: var(--font); font-weight: 600; font-size: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 6px; vertical-align: middle; -moz-appearance: textfield; }
