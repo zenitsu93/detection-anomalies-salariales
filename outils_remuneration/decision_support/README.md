@@ -55,11 +55,23 @@ Trois choses à savoir pour bien lire :
 - **Dans la grille du poste** : une seule ligne. La barre grise est la grille, du Min au Max. Le point est le salaire prédit, et la barre dorée autour de lui est sa fourchette. On voit d'un coup d'œil si le salaire prédit est en bas, au milieu ou en haut de la grille, et si sa fourchette en sort.
 - **Sous la figure**, une phrase donne les deux autres repères : la médiane du marché, et la médiane des collègues comparables, avec leur nombre et le groupe retenu.
 
+### La figure : grille et comparables dans le même langage (depuis le 03/12/2026)
+
+Sous les situations, la figure a deux lignes sur **la même échelle en MAD** (concept A retenu le 03/12/2026, parmi trois aperçus) :
+
+- **Grille du poste** : la zone de référence du Min au Max (gris), le **Mid** en trait fin, et la **fourchette habituelle du profil** en moustaches dorées autour du salaire cible ;
+- **Comparables** : la zone de référence du P25 au P75 (gris), la **médiane** en trait fin, la **fourchette de négociation** en cadre doré, et leur nombre ;
+- le **salaire cible** est un point et le **salaire actuel** un trait, sur les deux lignes, reliés par un pointillé ; leurs montants sont écrits en haut ;
+- à droite, la synthèse de chaque ligne : le **compa-ratio** (salaire ÷ Mid) et le **rang parmi les comparables** (P5 à P95, de 5 en 5, calculé avec leurs centiles ; « < P5 » ou « > P95 » au-delà), de l'actuel vers la cible ;
+- l'échelle prend tous les montants : un salaire hors de la grille ou des comparables reste visible.
+
+Sans cible (rien de modifié), la figure montre la grille et les comparables du salarié avec son seul salaire actuel. Sous la figure, les comparables retenus, la fourchette de négociation et la place du salaire restent écrits en clair.
+
 ### Repères internes et package (depuis le 02/12/2026)
 
 Repris des règles de proposition de l'outil de calibrage salarial de la N+2, sans changer le reste de la page :
 
-- **Comparables internes**, dans un cadre à côté de la figure (sous la situation actuelle tant que rien n'est modifié) : même entité et même poste en priorité, sinon même entité et même niveau. L'entité est la plus fine du fichier (`Entite_N4`, sinon N3, N2, N1 ; dans le jeu fictif, `Entite_N3`) et se choisit dans le profil (nouvelle case « Entité ») ; le poste est `Code_Poste` (10 caractères, par exemple `AWB0002824`, lu en texte) s'il existe, sinon `Job_Title`, et ne compte que tant que le métier et le niveau ne changent pas. Le salarié n'est jamais son propre comparable. Le cadre donne leur nombre, le P25, la médiane et le P75 de leurs salaires bruts annuels.
+- **Comparables internes**, sur la deuxième ligne de la figure (voir plus haut) : même entité et même poste en priorité, sinon même entité et même niveau. L'entité est la plus fine du fichier (`Entite_N4`, sinon N3, N2, N1 ; dans le jeu fictif, `Entite_N3`) et se choisit dans le profil (nouvelle case « Entité ») ; le poste est `Code_Poste` (10 caractères, par exemple `AWB0002824`, lu en texte) s'il existe, sinon `Job_Title`, et ne compte que tant que le métier et le niveau ne changent pas. Le salarié n'est jamais son propre comparable. La figure donne leur nombre, le P25, la médiane et le P75 de leurs salaires bruts annuels.
 - **Seuil de confidentialité** (`seuil_confidentialite` dans `config/rules.yaml`, 5 en attendant la valeur du métier) : en dessous, les salaires des comparables sont masqués.
 - **Fourchette de négociation** (situation cible et nouveau collaborateur) : la partie commune entre la grille cible (Min à Max) et le P25-P75 des comparables. Sans comparables, ou si les deux ne se recoupent pas, elle reste « à arbitrer ».
 - **Place du salaire** : pour la situation actuelle, où se trouve le salaire actuel parmi les comparables (sous le P25, entre le P25 et la médiane...) ; pour la cible, si le salaire retenu est dans la fourchette, en dessous ou au-dessus (avec l'écart en %), et s'il sort de la grille cible. Ce sont des repères : ils ne changent pas le salaire.
