@@ -55,6 +55,20 @@ Trois choses à savoir pour bien lire :
 - **Dans la grille du poste** : une seule ligne. La barre grise est la grille, du Min au Max. Le point est le salaire prédit, et la barre dorée autour de lui est sa fourchette. On voit d'un coup d'œil si le salaire prédit est en bas, au milieu ou en haut de la grille, et si sa fourchette en sort.
 - **Sous la figure**, une phrase donne les deux autres repères : la médiane du marché, et la médiane des collègues comparables, avec leur nombre et le groupe retenu.
 
+### Repères internes et package (depuis le 02/12/2026)
+
+Repris des règles de proposition de l'outil de calibrage salarial de la N+2, sans changer le reste de la page :
+
+- **Comparables internes**, dans un cadre à côté de la figure (sous la situation actuelle tant que rien n'est modifié) : même entité et même poste en priorité, sinon même entité et même niveau. L'entité est la plus fine du fichier (`Entite_N4`, sinon N3, N2, N1 ; dans le jeu fictif, `Entite_N3`) et se choisit dans le profil (nouvelle case « Entité ») ; le poste est `Code_Poste` (10 caractères, par exemple `AWB0002824`, lu en texte) s'il existe, sinon `Job_Title`, et ne compte que tant que le métier et le niveau ne changent pas. Le salarié n'est jamais son propre comparable. Le cadre donne leur nombre, le P25, la médiane et le P75 de leurs salaires bruts annuels.
+- **Seuil de confidentialité** (`seuil_confidentialite` dans `config/rules.yaml`, 5 en attendant la valeur du métier) : en dessous, les salaires des comparables sont masqués.
+- **Fourchette de négociation** (situation cible et nouveau collaborateur) : la partie commune entre la grille cible (Min à Max) et le P25-P75 des comparables. Sans comparables, ou si les deux ne se recoupent pas, elle reste « à arbitrer ».
+- **Place du salaire** : pour la situation actuelle, où se trouve le salaire actuel parmi les comparables (sous le P25, entre le P25 et la médiane...) ; pour la cible, si le salaire retenu est dans la fourchette, en dessous ou au-dessus (avec l'écart en %), et s'il sort de la grille cible. Ce sont des repères : ils ne changent pas le salaire.
+- **Package** : deux lignes de plus dans les tableaux (deux cartes de plus pour un nouveau collaborateur). Bonus cible annuel = taux du niveau × salaire annuel de référence (brut + FR + IV annuels) ; total cash cible annuel = référence + bonus. Les taux sont dans `input/taux_bonus.xlsx` (colonnes `Niveau`, `Taux`, 0,15 = 15 %). Un niveau sans taux donne « Non disponible », pas 0.
+
+Les deux tables de `input/` (`taux_bonus.xlsx`, taux fictifs de 1 % à 3 %, et `bareme_iv_fr.xlsx`) ont des **valeurs fictives** : à remplacer par les vraies, avec les mêmes colonnes.
+
+- **IV et FR par barème** : un seul barème, par code poste (`bareme_iv_fr.xlsx` : `Code_Poste`, `Intitule`, `IV_Bareme`, `FR_Bareme`, en MAD par mois). Il ne liste que les postes qui ont un barème ; il n'y a pas de barème par niveau. Le FR et l'IV actuels d'un salarié : ceux du fichier s'il a les colonnes `FR_Mensuel` / `IV_Mensuel` remplies, sinon le barème de son code poste, sinon **0** (poste sans barème) ; la situation actuelle écrit d'où ils viennent (« barème du poste », « poste sans barème »). Dans la situation cible, les cases partent de ces montants (0 pour un nouveau collaborateur, dont le poste n'est pas connu) ; quand le poste de la cible est connu et a un barème, ses montants s'écrivent à côté de la case (« barème : 2 000 »). Rien ne se recalcule quand on change une case (règle du 01/12/2026). Le plafond IV + FR et la modération au prorata ne sont pas appliqués : règle à préciser.
+
 Aucun profil saisi n'est enregistré sur le serveur. Les fichiers d'entrée ne sont pas modifiés.
 
 Les couleurs de marque sont regroupées en haut de `static/style.css` (`--brand`, `--brand-soft`, `--brand-dark`) pour être ajustées à la charte officielle.
