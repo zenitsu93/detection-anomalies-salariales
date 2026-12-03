@@ -91,7 +91,7 @@
               <!-- Le grand chiffre de la situation actuelle : son salaire du fichier, en face du salaire prédit de
                    la situation cible, pour que les deux blocs se lisent de la même façon. -->
               <div id="actuelle-bloc">
-                <h2>Salaire actuel</h2>
+                <h2>Salaire brut annuel</h2>
                 <p class="predicted"><span id="actuelle-salaire"></span> <small class="unit-label"></small></p>
                 <p class="predicted-note" id="actuelle-note"></p>
               </div>
@@ -130,11 +130,8 @@
                    salaire retenu. Remplis par app.js. -->
               <aside class="reperes" id="reperes" aria-label="Repères internes" hidden>
                 <p class="rep-titre"><span id="rep-titre">Comparables internes</span> <span class="rep-scope" id="rep-scope"></span></p>
-                <dl class="rep-stats" id="rep-stats">
-                  <div><dt>P25</dt><dd id="rep-p25"></dd></div>
-                  <div><dt>Médiane</dt><dd id="rep-median"></dd></div>
-                  <div><dt>P75</dt><dd id="rep-p75"></dd></div>
-                </dl>
+                <!-- Depuis le 03/12/2026 : une mini-figure (P25 à P75, médiane, fourchette de négociation, salaire). -->
+                <div class="rep-fig" id="rep-stats" role="img"></div>
                 <p class="rep-ligne" id="rep-ligne1"></p>
                 <p class="rep-ligne" id="rep-ligne2"></p>
               </aside>
