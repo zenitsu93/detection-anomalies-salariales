@@ -140,9 +140,9 @@ function rang(v, comp) {
   return 'P95';
 }
 const ratio = v => new Intl.NumberFormat('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(v);
-// Un pas d'axe lisible (1, 2 ou 5 × 10^n) pour environ cinq graduations.
-function pasAxe(etendue) {
-  const brut = etendue / 5, p = 10 ** Math.floor(Math.log10(brut)), m = brut / p;
+// Un pas d'axe lisible (1, 2 ou 5 × 10^k) pour environ n graduations.
+function pasAxe(etendue, n = 5) {
+  const brut = etendue / n, p = 10 ** Math.floor(Math.log10(brut)), m = brut / p;
   return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p;
 }
 function renderFigure(band, r, cible, reel, comp, nego) {
@@ -188,7 +188,7 @@ function renderFigure(band, r, cible, reel, comp, nego) {
   if (cible != null) guides.append(trait(cible, 'guide g-cible'));
   // Une ligne de la figure : son nom à gauche, sa piste au milieu, sa synthèse à droite.
   const ligne = (row, nom, sous, remplir, statNom, statValeur) => {
-    const n = cell('fig-nom', 1, row); n.append(node('strong', nom), node('small', sous));
+    const n = cell('fig-nom', 1, row); n.append(node('strong', nom), ...[].concat(sous).map(t => node('small', t)));
     const piste = cell('fig-piste', 2, row); remplir(piste);
     const s = cell('fig-stat', 3, row);
     if (statValeur) s.append(node('small', statNom), node('strong', statValeur));
@@ -210,7 +210,7 @@ function renderFigure(band, r, cible, reel, comp, nego) {
     }, 'Compa-ratio', fleche(compa(reel), compa(cible), x => x));
   }
   if (pairs) {
-    ligne(3, 'Comparables', `P25 · Médiane · P75 · ${fmt(pairs.count)} pers.`, piste => {
+    ligne(3, 'Comparables', [pairs.scope, `${fmt(pairs.count)} ${pairs.count > 1 ? 'personnes' : 'personne'}`], piste => {
       piste.append(zone(pairs.p25, pairs.p75, 'ref'));
       if (negoOk) piste.append(zone(nego.low, nego.high, 'nego'));
       piste.append(trait(pairs.median, 'milieu'),
@@ -221,9 +221,22 @@ function renderFigure(band, r, cible, reel, comp, nego) {
     }, 'Rang parmi eux', fleche(rang(reel, pairs), rang(cible, pairs), x => x));
   }
   // L'axe, en milliers de MAD.
-  const axe = cell('fig-axe', 2, 4), pas = pasAxe(hi - lo);
+  // Une graduation tous les 90 px environ : sur une figure étroite, moins de graduations, qui ne se touchent pas.
+  const axe = cell('fig-axe', 2, 4), pas = pasAxe(hi - lo, Math.max(2, Math.floor((axe.clientWidth || 450) / 90)));
   for (let v = Math.ceil(lo / pas) * pas; v <= hi; v += pas) {
     axe.append(label(v, `${fmt(Math.round(v / 1000))} k`, 'grad ' + centre(pos(v))));
+  }
+  // Deux bouts trop proches (P25 et P75 d'un groupe serré, Min près du bord) : les deux étiquettes du bas se
+  // touchent. Le bout de gauche s'écrit alors à gauche de son repère, celui de droite à droite ; si elles se
+  // touchent encore, celle de droite descend d'un étage.
+  for (const piste of fig.querySelectorAll('.fig-piste')) {
+    const [g, d] = [...piste.querySelectorAll('.lab.bas')];
+    if (!g || !d) continue;
+    const touche = () => g.getBoundingClientRect().right + 4 > d.getBoundingClientRect().left;
+    if (!touche()) continue;
+    g.classList.remove('from'); g.classList.add('upto');
+    d.classList.remove('upto'); d.classList.add('from');
+    if (touche()) { d.classList.add('bas2'); piste.classList.add('haute'); }
   }
   fig.classList.toggle('sans-tete', !xs.length);
   $('key-target').hidden = cible == null;
@@ -244,53 +257,17 @@ const madN = value => value == null ? 'Non disponible' : madU(value);
 // et même niveau, le salarié lui-même retiré), leurs salaires P25, médiane et P75 (plus de seuil de
 // confidentialité depuis le 03/12/2026), la fourchette de négociation (la grille cible ∩ P25-P75 des comparables) et la place du
 // salaire retenu dans cette fourchette et dans la grille. Ce sont des repères : ils ne changent pas le salaire.
-// La place d'un salaire parmi les comparables, en quartiles.
-function placeParmi(v, c) {
-  if (v < c.p25) return 'sous le P25 des comparables';
-  if (v <= c.median) return 'entre le P25 et la médiane des comparables';
-  if (v <= c.p75) return 'entre la médiane et le P75 des comparables';
-  return 'au-dessus du P75 des comparables';
-}
-// Un écart en pourcentage, avec son signe : « −7 % ».
-// Arrondi à l'entier : la place est un repère, pas une mesure au centième.
-const ecartPct = (v, ref) => `${signe(Math.round((v - ref) / ref * 100))} %`;
-// comp : les comparables ; titre : de qui ; salaire / quoi : le salaire à placer et son nom (« Salaire actuel »,
-// « Salaire retenu »...) ; nego et band : la fourchette de négociation et la grille cible (situation cible
-// seulement : sans elles, la deuxième ligne dit où se place le salaire parmi les comparables).
-function renderReperes(comp, titre, salaire, quoi, nego, band) {
-  $('reperes').hidden = !comp;
-  if (!comp) return;
-  $('rep-titre').textContent = titre;
-  const sans = !comp.available;
-  $('rep-scope').textContent = comp.available ? `· ${comp.scope} · ${fmt(comp.count)} ${comp.count > 1 ? 'personnes' : 'personne'}` : '';
-  // Deux lignes au plus. Sans comparables : d'abord pourquoi (pas d'entité, ou personne dans l'entité).
-  const lignes = [];
-  if (!comp.available) lignes.push(comp.reason);
-  if (nego === undefined) {
-    // Situation actuelle : où se place le salaire actuel parmi ses comparables.
-    if (!sans && salaire != null) lignes.push(`${quoi} : ${placeParmi(salaire, comp)}.`);
-  } else {
-    // Situation cible : la fourchette de négociation, puis la place du salaire.
-    if (!sans) lignes.push(nego.low == null ? `Fourchette de négociation : à arbitrer (${nego.reason}).`
-      : `Fourchette de négociation : ${mad(nego.low)} à ${madU(nego.high)}.`);
-    if (salaire != null) {
-      const morceaux = [];
-      if (nego.low != null) {
-        morceaux.push(salaire < nego.low ? `sous la fourchette (${ecartPct(salaire, nego.low)})`
-          : salaire > nego.high ? `au-dessus de la fourchette (${ecartPct(salaire, nego.high)})` : 'dans la fourchette');
-      } else if (!sans) {
-        morceaux.push(placeParmi(salaire, comp));
-      }
-      if (band && salaire > band.Max) morceaux.push('au-dessus du Max de la grille cible');
-      else if (band && salaire < band.Min) morceaux.push('sous le Min de la grille cible');
-      else if (band && nego.low == null) morceaux.push('dans la grille cible');
-      if (morceaux.length) lignes.push(`${quoi} : ${morceaux.join(', ')}.`);
-    }
-  }
-  $('rep-ligne1').textContent = lignes[0] || '';
-  $('rep-ligne2').textContent = lignes[1] || '';
-  // La ligne de la fourchette de négociation commence par la marque orange de la mini-figure.
-  if (!sans && nego && nego.low != null) $('rep-ligne1').prepend(node('span', '', 'rf-cle'));
+// Depuis le 03/12/2026, tout se lit sur la figure : le périmètre et le nombre des comparables sont écrits sur leur
+// ligne, la fourchette de négociation et la place du salaire se voient. Sous la figure, il ne reste qu'une phrase
+// quand il n'y a pas de comparables : pourquoi (pas d'entité choisie, personne dans l'entité).
+function renderReperes(comp) {
+  const sans = !!comp && !comp.available;
+  $('reperes').hidden = !sans;
+  if (!sans) return;
+  $('rep-titre').textContent = 'Comparables';
+  $('rep-scope').textContent = '';
+  $('rep-ligne1').textContent = comp.reason || '';
+  $('rep-ligne2').textContent = '';
 }
 // La phrase sous un salaire prédit : sa fourchette habituelle et, s'il manque une information, laquelle.
 // Sans salaire prédit, la phrase dit pourquoi.
