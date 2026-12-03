@@ -65,21 +65,19 @@ NET_SUR_BRUT = 0.64197
 # - les comparables : même entité et même poste en priorité, puis même entité et même niveau. L'entité est la
 #   plus fine que donne le fichier des salariés (N4, sinon N3, sinon N2, sinon N1) ; le poste est le code poste
 #   (Code_Poste) s'il existe, sinon l'intitulé (Job_Title). Le salarié lui-même n'est jamais son propre comparable ;
-# - sous le seuil de confidentialité (seuil_confidentialite dans config/rules.yaml), les statistiques sont
-#   masquées : avec trop peu de personnes, on devinerait un salaire ;
+# - pas de seuil de confidentialité : il a été retiré le 03/12/2026, à sa demande (pas besoin pour l'instant).
+#   Les statistiques s'affichent quel que soit le nombre de comparables, ce nombre étant toujours écrit ;
 # - la fourchette de négociation : la partie commune entre la grille cible (Min à Max) et l'intervalle P25-P75 des
 #   comparables. Pas de comparables ou pas de recoupement : la fourchette reste « à arbitrer ».
 ENTITES = ("Entite_N4", "Entite_N3", "Entite_N2", "Entite_N1")
 POSTES = ("Code_Poste", "Job_Title")
-# Le seuil de confidentialité par défaut, si config/rules.yaml n'en donne pas. Valeur à confirmer par le métier.
-SEUIL_CONFIDENTIALITE = 5
 # Le taux de bonus cible de chaque niveau (input/taux_bonus.xlsx : Niveau, Taux ; 0,15 = 15 %). Le bonus cible
 # se calcule sur le salaire annuel de référence (brut + FR + IV annuels). Un niveau absent de la table n'a pas
 # de bonus « Non disponible » : ce n'est pas 0 %.
 FICHIER_TAUX = "taux_bonus.xlsx"
 # L'IV et le FR (demande du 02/12/2026) : un seul barème, par code poste (input/bareme_iv_fr.xlsx : Code_Poste,
-# Intitule, IV_Bareme, FR_Bareme), en MAD par mois. Il ne liste que les postes qui ont un barème. Un poste absent
-# n'en a pas : son IV et son FR valent 0. Il n'y a pas de barème par niveau.
+# IV_Bareme, FR_Bareme), en MAD par mois. Il ne liste que les postes qui ont un barème. Un poste absent n'en a
+# pas : son IV et son FR valent 0 (« non régi par un barème indemnitaire »). Il n'y a pas de barème par niveau.
 FICHIER_BAREME = "bareme_iv_fr.xlsx"
 # Le périmètre d'un groupe de collègues, écrit en clair colonne par colonne.
 SCOPE = {"Niveau": "même niveau", "Job_Family": "même métier", "Anciennete_Bucket": "ancienneté {} ans"}
@@ -270,10 +268,7 @@ class DecisionEngine:
         self.rules = dict(rules)
         # Le barème de l'IV et du FR, par code poste (voir FICHIER_BAREME).
         self.bareme = lire_iv_fr(bareme, "Code_Poste", "IV_Bareme", "FR_Bareme", "Barème IV / FR")
-        # Les repères internes : le seuil de confidentialité et le taux de bonus de chaque niveau.
-        self.seuil = int(self.rules.get("seuil_confidentialite", SEUIL_CONFIDENTIALITE))
-        if self.seuil < 1:
-            raise ValueError("seuil_confidentialite doit être au moins égal à 1.")
+        # Le taux de bonus de chaque niveau.
         self.taux = lire_taux(taux)
         # Ce que la détection dit de chaque salarié, rangé par matricule (voir lire_detection). Vide si la
         # détection n'a pas encore été lancée. detection_prete passe à False le temps de la lecture du
@@ -434,27 +429,32 @@ class DecisionEngine:
         # Les entités proposées dans le profil (pour les comparables), triées.
         entites = sorted(e for e in self.employees[self.col_entite].unique() if e) if self.col_entite else []
         return {"jobs": jobs, "unit": UNIT, "minimum_peers": self.minimum_peers,
-                "employees": len(self.employees), "fields": fields, "entites": entites, "seuil": self.seuil}
+                "employees": len(self.employees), "fields": fields, "entites": entites}
 
     def _taux(self, niveau):
         """Le taux de bonus cible du niveau, ou None s'il n'est pas dans la table."""
         return self.taux.get(key(niveau))
 
     def _iv_fr(self, poste=None):
-        """L'IV et le FR mensuels du barème d'un poste, ou None si le poste n'est pas connu ou n'a pas de barème.
-        Une case vide du barème vaut 0. source dit d'où ils viennent."""
-        if poste is None or key(poste) not in self.bareme:
+        """L'IV et le FR mensuels du barème d'un poste, cherché par son code poste. None si le poste n'est pas
+        connu. Un poste connu mais absent du barème (demande du 03/12/2026) : regi = False, montants à 0, pour
+        écrire « non régi par un barème indemnitaire ». Une case vide du barème vaut 0. source dit d'où ils
+        viennent."""
+        if poste is None or self.col_poste != "Code_Poste":
             return None
+        if key(poste) not in self.bareme:
+            return {"iv": 0, "fr": 0, "regi": False, "source": None}
         iv, fr = self.bareme[key(poste)]
-        return {"iv": round(iv or 0), "fr": round(fr or 0), "source": f"barème du poste {key(poste)}"}
+        return {"iv": round(iv or 0), "fr": round(fr or 0), "regi": True, "source": f"barème du poste {key(poste)}"}
 
     def _comparables(self, entite, niveau, poste=None, exclure=None):
         """Les comparables internes d'un profil (voir ENTITES plus haut) : même entité et même poste si le poste
-        est connu et compte au moins self.seuil personnes, sinon même entité et même niveau. exclure : le
-        matricule du salarié, retiré de ses propres comparables.
-        Rend le nombre de personnes, le périmètre écrit en clair et, au-dessus du seuil seulement, le P25, la
-        médiane et le P75 de leurs salaires bruts annuels (en MAD). Sous le seuil : masked = True, et le nombre
-        n'est pas donné non plus (« moins de 5 »)."""
+        est connu et compte au moins une autre personne, sinon même entité et même niveau. Rien n'est caché
+        (demande du 03/12/2026) : le nombre de personnes est toujours écrit. exclure : le matricule du
+        salarié, retiré de ses propres comparables.
+        Rend le nombre de personnes, le périmètre écrit en clair, le P25, la médiane et le P75 de leurs salaires
+        bruts annuels (en MAD). Sans seuil de confidentialité depuis le 03/12/2026 : avec une seule personne,
+        les trois valeurs sont son salaire. Personne : available = False, avec la raison."""
         if not self.col_entite:
             return {"available": False, "reason": "Le fichier des salariés n'a pas d'entité."}
         if not key(entite):
@@ -467,13 +467,17 @@ class DecisionEngine:
             groupes.append(("même entité et même poste", base.loc[base[self.col_poste] == key(poste)]))
         groupes.append(("même entité et même niveau", base.loc[base.Niveau == key(niveau)]))
         for perimetre, groupe in groupes:
-            if len(groupe) >= self.seuil:
+            if len(groupe):
                 break
-        if len(groupe) < self.seuil:
-            return {"available": True, "masked": True, "scope": perimetre, "seuil": self.seuil}
+        if not len(groupe):
+            return {"available": False, "reason": "Aucun collègue de même poste ni de même niveau dans cette entité."}
         quartiles = groupe.Fixe_Annuel_MAD.quantile([.25, .5, .75]).tolist()
-        return {"available": True, "masked": False, "scope": perimetre, "count": len(groupe),
-                "p25": mad(quartiles[0]), "median": mad(quartiles[1]), "p75": mad(quartiles[2])}
+        # Les centiles de 5 en 5 (P5 à P95), pour placer un salaire parmi les comparables (« P65 ») sur la
+        # figure (depuis le 03/12/2026).
+        centiles = groupe.Fixe_Annuel_MAD.quantile([i / 100 for i in range(5, 100, 5)]).tolist()
+        return {"available": True, "scope": perimetre, "count": len(groupe),
+                "p25": mad(quartiles[0]), "median": mad(quartiles[1]), "p75": mad(quartiles[2]),
+                "centiles": [mad(v) for v in centiles]}
 
     @staticmethod
     def _negociation(band, comparables):
@@ -481,8 +485,8 @@ class DecisionEngine:
         et l'intervalle P25-P75 des comparables. Sinon, la raison pour laquelle elle reste à arbitrer."""
         if band is None:
             return {"low": None, "high": None, "reason": "pas de grille pour ce métier et ce niveau"}
-        if not comparables.get("available") or comparables.get("masked"):
-            return {"low": None, "high": None, "reason": "pas assez de comparables"}
+        if not comparables.get("available"):
+            return {"low": None, "high": None, "reason": "pas de comparables"}
         bas, haut = max(band["Min"], comparables["p25"]), min(band["Max"], comparables["p75"])
         if bas > haut:
             return {"low": None, "high": None, "reason": "la grille et les comparables ne se recoupent pas"}
@@ -533,9 +537,8 @@ class DecisionEngine:
         return {"count": len(peers), "available": True, "scope": scope,
                 "median": mad(peers.Fixe_Annuel_MAD.median())}
 
-    def analyze(self, payload):
-        if not isinstance(payload, dict):
-            raise ValueError("Le profil doit être un objet.")
+    def _predire(self, payload):
+        """Le profil lu dans payload, sa grille, son marché et le salaire que M5 prédit pour lui (en kMAD)."""
         job, niveau = key(payload.get("job_family", "")), key(payload.get("niveau", ""))
         if not job or not niveau:
             raise ValueError("Le métier et le niveau sont obligatoires.")
@@ -544,7 +547,28 @@ class DecisionEngine:
         inputs = self._read_inputs(payload)
         band = self._reference(self.bands, profile, ["Min", "Mid", "Max"])
         market = self._reference(self.market, profile, ["Median"])
-        regression = self._regression(profile, band, market, inputs)
+        return profile, band, market, self._regression(profile, band, market, inputs)
+
+    def analyze(self, payload):
+        if not isinstance(payload, dict):
+            raise ValueError("Le profil doit être un objet.")
+        profile, band, market, regression = self._predire(payload)
+        job, niveau = profile["job_family"], profile["niveau"]
+        ligne = self._ligne_salarie(payload.get("matricule"))
+        # Pour un salarié (demande du 03/12/2026) : le salaire cible part de son salaire actuel, et n'ajoute que
+        # l'effet de la modification, c'est-à-dire ce que le modèle prédit pour le profil modifié MOINS ce qu'il
+        # prédit pour son profil d'aujourd'hui (celui du fichier). Pourquoi : le salaire prédit seul mélangeait
+        # l'effet de la case modifiée et l'écart qui existait déjà entre son vrai salaire et ce que le modèle
+        # prédit pour quelqu'un comme lui. Exemple : actuel 262 080, prédit 285 000 pour le profil modifié et
+        # 255 300 pour le profil actuel -> effet +29 700, cible 291 780. Une case qui n'entre pas dans le modèle
+        # (l'entité) donne un effet nul : la cible reste le salaire actuel.
+        # base, effet, cible : None si le profil actuel ou le profil modifié n'a pas de salaire prédit.
+        if ligne is not None:
+            actuel = self.salarie(ligne.Matricule)
+            base = self._predire(actuel["profile"])[3]["predicted"]
+            effet = None if base is None or regression["predicted"] is None else regression["predicted"] - base
+            regression.update({"base": mad(base), "effet": mad(effet),
+                               "cible": None if effet is None else actuel["salary"] + mad(effet)})
         # Les calculs sont faits en kMAD ; la page reçoit des MAD entiers.
         for cle in ("predicted", "low", "high"):
             regression[cle] = mad(regression[cle])
@@ -552,7 +576,6 @@ class DecisionEngine:
         # comparables, et son poste compte tant que son métier et son niveau ne changent pas (sinon, ce n'est
         # plus le même poste : on prend même entité et même niveau).
         entite = key(payload.get("entite", ""))
-        ligne = self._ligne_salarie(payload.get("matricule"))
         poste = None
         if ligne is not None and self.col_poste and ligne.Job_Family == job and ligne.Niveau == niveau:
             poste = ligne[self.col_poste]
@@ -562,7 +585,7 @@ class DecisionEngine:
                 "peers": self._peers(profile), "regression": regression,
                 "comparables": comparables, "negociation": self._negociation(band_mad, comparables),
                 # L'IV et le FR du barème du poste de la cible (le poste du salarié tant que son métier et son
-                # niveau ne changent pas). None : poste inconnu ou sans barème.
+                # niveau ne changent pas). None : poste inconnu ; regi = False : poste sans barème.
                 "iv_fr": self._iv_fr(poste)}
 
     @staticmethod
