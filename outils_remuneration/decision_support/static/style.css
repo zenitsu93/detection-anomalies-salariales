@@ -108,10 +108,8 @@ main { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 1
 .travail { flex: 1; display: grid; grid-template-columns: clamp(300px, 22vw, 380px) minmax(0, 1fr); gap: 10px; }
 .result-area, #result { display: flex; flex-direction: column; }
 #result, #result > .sim, .result-area > .empty-state { flex: 1; }
-/* Le nouveau collaborateur garde la hauteur de son contenu : pas de grandes cartes étirées. */
-#result > .sim.nouveau { flex: none; }
-/* En mode nouveau collaborateur, le profil aussi garde la hauteur de son contenu. */
-.travail:has(.sim.nouveau) #profile-panel { align-self: start; }
+/* Nouveau collaborateur (03/12/2026) : le résultat prend la hauteur du profil, les lignes du détail s'étirent. */
+.travail:has(.sim.nouveau) { flex: none; }
 /* Sans profil affiché (aucun salarié cherché), la partie droite prend toute la largeur. */
 .travail:has(#profile-panel[hidden]) { grid-template-columns: minmax(0, 1fr); }
 .travail .panel { margin-bottom: 0; }
@@ -171,7 +169,7 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .sim.nouveau { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); grid-template-rows: auto 1fr; }
 .sim.nouveau #verdict { grid-column: 1; grid-row: 1; }
 .sim.nouveau .tuiles { grid-column: 1; grid-row: 2; border-right: 1px solid var(--line-soft); }
-.sim.nouveau .ruler-card { grid-column: 2; grid-row: 1 / 3; align-self: start; padding: 16px 18px; }
+.sim.nouveau .ruler-card { grid-column: 2; grid-row: 1 / 3; align-self: center; padding: 16px 18px; }
 .sim.nouveau .fig-piste { height: 70px; }
 .sim.nouveau .fig-nom, .sim.nouveau .fig-stat { min-height: 70px; }
 .sim.nouveau .zone.ref { top: 24px; height: 22px; }
@@ -183,7 +181,7 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .sim.nouveau .lab.haut { top: 7px; }
 .sim.nouveau .lab.bas { top: 50px; }
 /* Le détail du package : une ligne par montant, le nom (et d'où il vient) à gauche, le montant à droite. */
-.tuiles { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0 14px 14px; }
+.tuiles { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; padding: 0 14px 14px; }
 .tuile { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 7px 8px; border-top: 1px solid var(--line-soft); }
 .tuile-nom { grid-column: 1; font-size: 13px; color: var(--muted); }
 .tuile-note { grid-column: 1; font-size: 11px; color: var(--faint); }
