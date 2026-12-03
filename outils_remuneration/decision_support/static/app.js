@@ -385,7 +385,7 @@ function construireTuiles() {
   // Une seule présentation à la fois : le tableau du mode salarié est vidé (ses cases FR / IV ont les mêmes noms).
   $('cible-lignes').replaceChildren();
   $('tuiles').replaceChildren(...TUILES.map(t => {
-    const carte = node('div', '', 'tuile' + (t.annuel ? ' a-saisir' : '')), valeur = node('div', '', 'tuile-valeur');
+    const carte = node('div', '', `tuile tuile-${t.cle}` + (t.annuel ? ' a-saisir' : '')), valeur = node('div', '', 'tuile-valeur');
     const note = node('p', t.note || '', 'tuile-note'), montant = node('span', '', 'montant');
     let entree = null;
     if (t.annuel) {

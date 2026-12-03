@@ -67,6 +67,10 @@ Sous les situations, la figure a deux lignes sur **la même échelle en MAD** (c
 
 Sans cible (rien de modifié), la figure montre la grille et les comparables du salarié avec son seul salaire actuel. Sous la figure, les comparables retenus, la fourchette de négociation et la place du salaire restent écrits en clair.
 
+### Nouveau collaborateur : la mise en page (depuis le 03/12/2026)
+
+Concept B, retenu le 03/12/2026 parmi trois aperçus : à gauche le salaire prédit puis le détail du package en tableau, une ligne par montant (le FR et l'IV, à saisir, sont surlignés ; le total cash cible annuel conclut sous un trait plein) ; à droite la figure, plus grande. Le package se lit comme le tableau d'un salarié, et tout tient sur un écran.
+
 ### Repères internes et package (depuis le 02/12/2026)
 
 Repris des règles de proposition de l'outil de calibrage salarial de la N+2, sans changer le reste de la page :
