@@ -123,7 +123,7 @@ main { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 1
    largeur du plus long nom, la même pour toutes les cases (subgrid), et les cases se partagent le reste. */
 .profile { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; row-gap: min(5px + var(--gain) * .025, 14px); }
 .field { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; grid-template-rows: auto auto; align-items: center; min-width: 0; }
-.field-name { grid-column: 1; grid-row: 1 / span 2; align-self: center; font-size: clamp(12px, 1.45vh, 14px); font-weight: 600; color: var(--muted); line-height: 15px; white-space: nowrap; }
+.field-name { grid-column: 1; grid-row: 1 / span 2; align-self: center; font-size: clamp(12px, 1.45vh, 14px); font-weight: 600; color: var(--muted); line-height: 15px;; white-space: nowrap; }
 /* Une case modifiée : son nom remonte, et sa vraie valeur s'écrit dessous. */
 .field.changed .field-name { grid-row: 1; align-self: end; }
 .field.changed .was { align-self: start; }
@@ -193,10 +193,6 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 /* Le FR et l'IV se saisissent : la ligne est surlignée, comme une case modifiée. */
 .tuile.a-saisir { background: var(--brand-soft); }
 .tuile.a-saisir .tuile-nom { color: var(--ink); font-weight: 600; }
-/* Le total cash cible annuel : la ligne qui conclut, sous un trait plein. */
-.tuile-cash { border-top: 2px solid var(--ink); padding-top: 10px; }
-.tuile-cash .tuile-nom { color: var(--ink); font-weight: 600; }
-.tuile-cash .tuile-valeur { font-size: 20px; }
 .tuile input { width: 9ch; height: 26px; padding: 0 6px; text-align: right; font-family: var(--font); font-weight: 600; font-size: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; -moz-appearance: textfield; }
 .tuile input::-webkit-outer-spin-button, .tuile input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .tuile input::placeholder { font-size: 13px; font-weight: 400; color: var(--faint); }
@@ -229,6 +225,8 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .predicted { margin: 0; font-size: min(24px + var(--gain) * .04, 38px); font-weight: 600; line-height: 1.2; }
 .predicted small { font-size: 12px; font-weight: 400; color: var(--faint); }
 .predicted-note { color: var(--muted); font-size: 12px; }
+/* Une phrase vide ne prend pas de place (la plupart du temps, depuis le 03/12/2026). */
+.predicted-note:empty { display: none; }
 /* Prédiction plus basse que le salaire actuel : elle s'écrit en petit, barrée en rouge, sous le salaire retenu. */
 .flag { margin: 1px 0 2px; font-size: 12px; color: var(--muted); }
 .flag .barre { color: var(--error); font-weight: 600; text-decoration-thickness: 1.5px; }
@@ -243,11 +241,9 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .lignes th { text-align: left; font-weight: 400; color: var(--muted); }
 .lignes td { text-align: right; font-weight: 600; white-space: nowrap; }
 .lignes tr.changed th, .lignes tr.changed td { background: var(--brand-soft); }
-/* Même présentation que le détail du nouveau collaborateur (03/12/2026) : d'où vient un montant s'écrit sous son
-   nom, en petit, et le total cash cible annuel conclut, en gras sous un trait plein. */
+/* D'où vient un montant (barème, « non régi par un barème indemnitaire ») s'écrit sous son nom, en petit, comme
+   dans le détail du nouveau collaborateur (03/12/2026). */
 .lignes th .propose { display: block; line-height: 13px; }
-.lignes tr.ligne-cash th, .lignes tr.ligne-cash td { border-top: 2px solid var(--ink); color: var(--ink); font-weight: 600; }
-.lignes tr.ligne-cash td { font-size: 1.25em; }
 /* Les cases FR et IV de la situation cible : un montant comme les autres, juste entouré d'un trait fin
    pour dire qu'il se modifie. Pas de fond, pas de flèches ; le trait se renforce au survol et à la saisie. */
 .lignes td input { width: 112px; height: min(21px + var(--gain) * .03, 28px); padding: 0 6px; text-align: right; font-family: var(--font); font-weight: 600; font-size: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 6px; vertical-align: middle; -moz-appearance: textfield; }
@@ -329,6 +325,8 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .rep-scope { font-weight: 400; color: var(--muted); }
 .rep-ligne { color: var(--ink); }
 .rep-ligne:empty { display: none; }
+/* Devant « Fourchette de négociation » : la même marque dorée que sur la figure. */
+.rf-cle { display: inline-block; width: 14px; height: 8px; margin-right: 5px; vertical-align: middle; background: var(--brand-soft); border: 1.5px solid var(--brand); }
 footer { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--faint); }
 
 /* ---------- Petits écrans : tout l'un sous l'autre ---------- */
