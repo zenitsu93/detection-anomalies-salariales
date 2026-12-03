@@ -564,6 +564,32 @@ def attribuer_age_anciennete(employes, rng):
 
 # calculer_salaires : le salaire de chaque salarie, d'apres son profil (voir « CE QUI FAIT LE
 # SALAIRE » dans les parametres).
+# ajouter_code_poste_et_entite_n3 (02/12/2026) : les deux colonnes que demande l'aide a la decision pour
+# ses comparables internes (meme entite et meme poste). Rien n'est tire au sort : elles se deduisent des
+# colonnes deja la, si bien que les autres colonnes du fichier ne changent pas.
+# - Code_Poste : le code du poste sur 10 caracteres, au format des vraies donnees : 3 lettres puis
+#   7 chiffres (JT0540 -> "AWB0000540"), en texte pour garder les zeros ;
+# - Entite_N3 : chaque entite N2 decoupee en sous-entites, une par grand metier : le metier le plus
+#   nombreux de l'entite N2 forme la sous-entite S1, le deuxieme S2, tous les autres S3
+#   (ex. "P3-E07-S1"). Pourquoi par metier : dans une banque, une sous-direction regroupe en general
+#   un meme metier.
+def ajouter_code_poste_et_entite_n3(employes):
+    employes = employes.copy()
+    employes["Code_Poste"] = "AWB" + employes["Job_Title"].str[2:].str.zfill(7)
+    taille = employes.groupby(["Entite_N2", "Job_Family"])["Matricule"].transform("size")
+    # Rang du metier dans son entite N2 : 1 pour le plus nombreux (a egalite, l'ordre alphabetique).
+    rangs = (employes.assign(taille=taille).drop_duplicates(["Entite_N2", "Job_Family"])
+             .sort_values(["Entite_N2", "taille", "Job_Family"], ascending=[True, False, True]))
+    rangs["rang"] = rangs.groupby("Entite_N2").cumcount() + 1
+    rang = employes.merge(rangs[["Entite_N2", "Job_Family", "rang"]], on=["Entite_N2", "Job_Family"], how="left")["rang"]
+    employes["Entite_N3"] = employes["Entite_N2"] + "-S" + rang.clip(upper=3).astype(int).astype(str).to_numpy()
+    # Entite_N3 juste apres Entite_N2, Code_Poste juste apres Job_Title.
+    colonnes = [c for c in employes.columns if c not in ("Entite_N3", "Code_Poste")]
+    colonnes.insert(colonnes.index("Entite_N2") + 1, "Entite_N3")
+    colonnes.insert(colonnes.index("Job_Title") + 1, "Code_Poste")
+    return employes[colonnes]
+
+
 def calculer_salaires(employes, bands, market, rng):
     """Renvoie le salaire fixe annuel de chaque salarie : entre le Min et le Max de sa grille, sauf
     pour les quelques « outliers positifs » (PART_OUTLIERS_POSITIFS), places au-dessus du Max."""
@@ -829,6 +855,9 @@ def main():
     colonnes[colonnes.index("Niveau") + 1:colonnes.index("Niveau") + 1] = ["Niveau_Etude_Max", "Cat_Ecole_Max"]
     colonnes[colonnes.index("Competence_N1") + 1:colonnes.index("Competence_N1") + 1] = ["Performance_N1", "Positionnement_9BOX"]
     employes = employes[colonnes]
+
+    # 3g. Le code poste et l'entite N3, deduits des colonnes deja la (voir ajouter_code_poste_et_entite_n3).
+    employes = ajouter_code_poste_et_entite_n3(employes)
 
     # ------------------------------------------------------------------
     # EXPORT

@@ -210,8 +210,10 @@ Pour voir à quoi un fichier doit ressembler, ouvrir un des fichiers fictifs ave
 | `Nom` | nom (peut rester vide) | |
 | `Entite_N1` | pôle | `Pole 3` |
 | `Entite_N2` | entité dans le pôle | `P3-E05` |
+| `Entite_N3` | facultatif : service dans l'entité, lu par l'aide à la décision pour les comparables | `P3-E05-S1` |
 | `Job_Family` | métier | `RETAIL BANKING` |
 | `Job_Title` | poste | `JT1389` |
+| `Code_Poste` | facultatif : code du poste, lu par l'aide à la décision pour les comparables et le barème du FR et de l'IV | `AWB0001389` |
 | `Niveau` | niveau | `5` |
 | `Niveau_Etude_Max` | facultatif : niveau d'études le plus élevé (voir plus bas) | `BAC+5` |
 | `Cat_Ecole_Max` | facultatif : catégorie de ce diplôme | `DIPLOME D'INGENIEUR` |
