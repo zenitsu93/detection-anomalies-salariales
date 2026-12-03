@@ -162,6 +162,9 @@ function renderFigure(band, r, cible, reel, comp, nego) {
   const cell = (cls, col, row) => { const e = node('div', '', cls); e.classList.add('c' + col, 'r' + row); fig.append(e); return e; };
   // Une étiquette : centrée sur son repère ; « from » part du repère vers la droite, « upto » s'y arrête.
   const label = (v, text, cls) => at(node('span', text, 'lab ' + cls), '--x', pos(v));
+  // Un repère des zones (Min, P75...) : son nom en petit et discret, son montant en gras, pour lire le montant
+  // d'abord (demande du 03/12/2026).
+  const repere = (v, nom, cls) => { const e = label(v, '', cls); e.append(node('i', nom), node('b', mad(v))); return e; };
   const centre = x => x < 8 ? 'from' : x > 92 ? 'upto' : 'mid';
   // Les bouts d'une zone s'écrivent vers l'extérieur ; près d'un bord, ils reviennent vers l'intérieur.
   const bout = (v, gauche) => { const x = pos(v); return gauche ? (x < 15 ? 'from' : 'upto') : (x > 85 ? 'upto' : 'from'); };
@@ -198,9 +201,9 @@ function renderFigure(band, r, cible, reel, comp, nego) {
     const compa = v => v == null || !band.Mid ? null : ratio(v / band.Mid);
     ligne(2, 'Grille du poste', 'Min · Mid · Max', piste => {
       piste.append(zone(band.Min, band.Max, 'ref'), trait(band.Mid, 'milieu'),
-        label(band.Min, `Min ${mad(band.Min)}`, 'bas ' + bout(band.Min, true)),
-        label(band.Max, `Max ${mad(band.Max)}`, 'bas ' + bout(band.Max, false)),
-        label(band.Mid, `Mid ${mad(band.Mid)}`, 'haut ' + centre(pos(band.Mid))));
+        repere(band.Min, 'Min', 'bas ' + bout(band.Min, true)),
+        repere(band.Max, 'Max', 'bas ' + bout(band.Max, false)),
+        repere(band.Mid, 'Mid', 'haut ' + centre(pos(band.Mid))));
       marqueurs(piste, true);
     }, 'Compa-ratio', fleche(compa(reel), compa(cible), x => x));
   }
@@ -209,9 +212,9 @@ function renderFigure(band, r, cible, reel, comp, nego) {
       piste.append(zone(pairs.p25, pairs.p75, 'ref'));
       if (negoOk) piste.append(zone(nego.low, nego.high, 'nego'));
       piste.append(trait(pairs.median, 'milieu'),
-        label(pairs.p25, `P25 ${mad(pairs.p25)}`, 'bas ' + bout(pairs.p25, true)),
-        label(pairs.p75, `P75 ${mad(pairs.p75)}`, 'bas ' + bout(pairs.p75, false)),
-        label(pairs.median, `Médiane ${mad(pairs.median)}`, 'haut ' + centre(pos(pairs.median))));
+        repere(pairs.p25, 'P25', 'bas ' + bout(pairs.p25, true)),
+        repere(pairs.p75, 'P75', 'bas ' + bout(pairs.p75, false)),
+        repere(pairs.median, 'Médiane', 'haut ' + centre(pos(pairs.median))));
       marqueurs(piste, false);
     }, 'Rang parmi eux', fleche(rang(reel, pairs), rang(cible, pairs), x => x));
   }

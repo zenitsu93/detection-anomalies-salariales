@@ -298,6 +298,9 @@ input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px s
 .lab.upto { transform: translateX(-100%); padding-right: 3px; }
 .lab.from { padding-left: 3px; }
 .lab.haut, .lab.bas { background: var(--panel); border-radius: 2px; }
+.lab.haut, .lab.bas { font-size: 12px; }
+.lab i { margin-right: 4px; font-style: normal; font-size: 10px; letter-spacing: .3px; text-transform: uppercase; color: var(--faint); }
+.lab b { font-weight: 700; color: var(--ink); }
 .lab.haut { top: 4px; }
 .lab.bas { top: 40px; }
 .fig-tete .lab { bottom: 2px; font-size: 12px; font-weight: 600; }
