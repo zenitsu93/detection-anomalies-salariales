@@ -29,6 +29,13 @@ from anomaly_pretraitement import ORDRE_PERFORMANCE, ajouter_diplomes, bucket_an
 # Le modèle du salaire prédit (M5) est écrit dans ce fichier-là : la détection et cette page lisent le même.
 from anomaly_signal_regression import LOG_MID, VIDE_ACCEPTE, entrainer_m5, tableau_m5
 
+# La proposition salariale (depuis le 04/12/2026) : le module α et les trois ancres, dans proposition.py ; leurs
+# règles dans config/proposition.yaml.
+try:
+    from . import proposition as prop
+except ImportError:  # engine.py lancé seul, hors du paquet decision_support
+    import proposition as prop
+
 
 def sans_accent(texte):
     """« Très au-delà » devient « tres au-dela », « l’objectif » devient « l'objectif » : pour reconnaître un
@@ -264,8 +271,11 @@ def key(value):
 
 
 class DecisionEngine:
-    def __init__(self, employees, bands, market, rules, detection=None, taux=None, bareme=None):
+    def __init__(self, employees, bands, market, rules, detection=None, taux=None, bareme=None, proposition=None):
         self.rules = dict(rules)
+        # Le référentiel de la proposition salariale (α, poids, bornage) : config/proposition.yaml.
+        self.prop = proposition if proposition is not None else {**prop.DEFAUT}
+        prop.controler(self.prop)
         # Le barème de l'IV et du FR, par code poste (voir FICHIER_BAREME).
         self.bareme = lire_iv_fr(bareme, "Code_Poste", "IV_Bareme", "FR_Bareme", "Barème IV / FR")
         # Le taux de bonus de chaque niveau.
@@ -403,7 +413,8 @@ class DecisionEngine:
         taux = read(FICHIER_TAUX) if (root / "input" / FICHIER_TAUX).exists() else None
         # Le barème de l'IV et du FR est facultatif aussi : sans lui, l'IV et le FR valent 0.
         bareme = read(FICHIER_BAREME) if (root / "input" / FICHIER_BAREME).exists() else None
-        engine = cls(read("employes.xlsx"), read("bands.xlsx"), market, rules, taux=taux, bareme=bareme)
+        engine = cls(read("employes.xlsx"), read("bands.xlsx"), market, rules, taux=taux, bareme=bareme,
+                     proposition=prop.lire_config(root))
 
         # Le résultat de la détection, pour la vue par salarié.
         # Pourquoi en arrière-plan : ce gros fichier Excel met une vingtaine de secondes à se lire. Lu
@@ -581,12 +592,74 @@ class DecisionEngine:
             poste = ligne[self.col_poste]
         comparables = self._comparables(entite, niveau, poste, None if ligne is None else ligne.Matricule)
         band_mad = self._en_mad(band)
+        proposition = self._proposition(payload, profile, band_mad, ligne, poste, regression)
         return {"profile": {**profile, "entite": entite}, "unit": UNIT, "band": band_mad, "market": self._en_mad(market),
+                "proposition": proposition,
                 "peers": self._peers(profile), "regression": regression,
                 "comparables": comparables, "negociation": self._negociation(band_mad, comparables),
                 # L'IV et le FR du barème du poste de la cible (le poste du salarié tant que son métier et son
                 # niveau ne changent pas). None : poste inconnu ; regi = False : poste sans barème.
                 "iv_fr": self._iv_fr(poste)}
+
+    def _pairs_proposition(self, ligne, entite, niveau, poste):
+        """Les pairs de la proposition (demande du 04/12/2026) : même Entite_N1 + Entite_N2 et même poste s'ils
+        sont au moins pairs_minimum, sinon même Entite_N1 + Entite_N2 et même niveau, sinon aucun. Le salarié n'est
+        jamais son propre pair. Différent des comparables de la figure (entité la plus fine, sans seuil) : c'est la
+        règle de la proposition. Montants en MAD."""
+        minimum = int(self.prop["pairs_minimum"])
+        vide = {"niveau": "sans_pairs", "count": 0}
+        if not {"Entite_N1", "Entite_N2"} <= set(self.employees.columns):
+            return {**vide, "scope": "le fichier n'a pas Entite_N1 et Entite_N2 : pas d'ancre pairs"}
+        if ligne is not None:
+            n1, n2 = key(ligne.get("Entite_N1")), key(ligne.get("Entite_N2"))
+        else:
+            # Nouveau collaborateur : l'entité choisie dans le profil donne son N1 et son N2.
+            trouve = self.employees.loc[self.employees[self.col_entite] == key(entite)] if self.col_entite and key(entite) else None
+            if trouve is None or trouve.empty:
+                return {**vide, "scope": "choisir l'entité pour avoir des pairs"}
+            n1, n2 = key(trouve.iloc[0].Entite_N1), key(trouve.iloc[0].Entite_N2)
+        base = self.employees.loc[(self.employees.Entite_N1.map(key) == n1) & (self.employees.Entite_N2.map(key) == n2)]
+        if ligne is not None and "Matricule" in base:
+            base = base.loc[base.Matricule.map(key).str.upper() != key(ligne.Matricule).upper()]
+        groupes = []
+        if poste and self.col_poste:
+            groupes.append(("poste", base.loc[base[self.col_poste] == key(poste)]))
+        groupes.append(("niveau", base.loc[base.Niveau == key(niveau)]))
+        for niveau_pairs, groupe in groupes:
+            if len(groupe) >= minimum:
+                q25, q75 = groupe.Fixe_Annuel_MAD.quantile([.25, .75]).tolist()
+                return {"niveau": niveau_pairs, "count": len(groupe), "p25": mad(q25), "p75": mad(q75),
+                        "scope": prop.PERIMETRES[niveau_pairs] + f" ({n1} · {n2})"}
+        return {**vide, "count": max(len(g) for _, g in groupes),
+                "scope": prop.PERIMETRES["sans_pairs"].format(minimum)}
+
+    @staticmethod
+    def _notes(payload):
+        """Les notes de compétence et de performance (1 à 5) d'un profil de la page, None si inconnues."""
+        def note(valeur, libelles):
+            if valeur is None or str(valeur).strip() == "":
+                return None
+            valeur = libelles.get(sans_accent(valeur), str(valeur).replace(",", "."))
+            try:
+                valeur = math.floor(float(valeur) + 0.5)
+            except ValueError:
+                return None
+            return valeur if 1 <= valeur <= 5 else None
+        return note(payload.get("Competence_N1"), COMPETENCES), note(payload.get("Performance_N1"), PERFORMANCES)
+
+    def _proposition(self, payload, profile, band_mad, ligne, poste, regression):
+        """La proposition salariale d'un profil (voir proposition.py). Pour un salarié : son salaire actuel, l'effet du
+        changement de profil (Ŷ cible − Ŷ actuel) et ses propres N1 / N2. Pour un nouveau collaborateur : le salaire
+        prédit sert d'ancre modèle et il n'y a pas de plancher."""
+        alpha = prop.calculer_alpha(self.prop, *self._notes(payload))
+        pairs = self._pairs_proposition(ligne, payload.get("entite"), profile["niveau"], poste)
+        if ligne is not None:
+            promotion = not (ligne.Job_Family == profile["job_family"] and ligne.Niveau == profile["niveau"])
+            effet = regression.get("effet")
+            return prop.calculer(self.prop, alpha, band_mad, pairs, actuel=mad(float(ligne.Fixe_Annuel_MAD)),
+                                 effet=effet, promotion=promotion, y_cible=regression.get("predicted"),
+                                 y_actuel=regression.get("base"))
+        return prop.calculer(self.prop, alpha, band_mad, pairs, predit=regression.get("predicted"))
 
     @staticmethod
     def _en_mad(montants):
@@ -703,7 +776,16 @@ class DecisionEngine:
         actuelle = calcul_simple(mad(salaire), fr, iv, self._taux(ligne.Niveau))
         # Ses comparables aujourd'hui : même entité et même poste, sinon même entité et même niveau, sans lui.
         comparables = self._comparables(entite_cle, ligne.Niveau, poste, ligne.Matricule)
-        return {"matricule": key(ligne.Matricule), "nom": nom or None,
+        # La proposition sans changement de profil (revue annuelle) : pas de saut de poste, S_ML = salaire actuel.
+        band_actuelle = self._en_mad(self._reference(self.bands, {"job_family": ligne.Job_Family, "niveau": ligne.Niveau}, ["Min", "Mid", "Max"]))
+        # Ŷ actuel, pour écrire la formule de l'ancre modèle (Ŷ cible = Ŷ actuel : le profil ne change pas).
+        try:
+            y_actuel = mad(self._predire(profil)[3]["predicted"])
+        except ValueError:
+            y_actuel = None
+        proposition = self._proposition(profil, {"job_family": ligne.Job_Family, "niveau": ligne.Niveau}, band_actuelle,
+                                        ligne, poste, {"effet": 0, "predicted": y_actuel, "base": y_actuel})
+        return {"proposition": proposition, "matricule": key(ligne.Matricule), "nom": nom or None,
                 "entite": None if pd.isna(entite) else str(entite), "profile": profil,
                 "salary": mad(salaire), "mid": mad(mid), "compa": round(salaire / mid, 2) if mid else None,
                 # La grille de son poste, pour la figure (MAD).

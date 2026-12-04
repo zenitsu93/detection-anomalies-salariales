@@ -28,6 +28,7 @@ function resetResult() {
   revision++;
   if (controller) controller.abort();
   $('result').hidden = true;
+  $('proposition').hidden = true;
   $('empty').hidden = false;
   $('form-error').hidden = true;
   $('result-area').setAttribute('aria-busy', 'false');
@@ -474,6 +475,95 @@ async function majCible() {
   }
 }
 
+// ---------- La proposition salariale (depuis le 04/12/2026, concept C « reçu ») ----------
+// Ligne par ligne : le coefficient α (lu dans la matrice ou le barème de config/proposition.yaml), puis les ancrages
+// avec leur formule écrite avec les vrais chiffres (Salaire ML, Salaire Pairs, Salaire Grille, Historique dossiers en
+// cours), puis le calcul complet de S_Proposition et de S_Final, et le salaire proposé. Les mots sont ceux de
+// l'utilisateur (Fixe_Annuel_MAD, Ŷ cible, P25, P75, Min, Mid). Exemple (Mat00015) : α 0,625, ML 187 030, Pairs
+// 234 534, Grille 186 589 -> 0,40 × 187 030 + 0,40 × 234 534 + 0,20 × 186 589 = 205 943.
+const virgule = (v, n = 3) => new Intl.NumberFormat('fr-FR', {maximumFractionDigits: n}).format(v);
+const pct = w => `${Math.round(w * 100)} %`;
+// Un morceau de formule : le texte gris, et les nombres en noir (<em>).
+function formule(...morceaux) {
+  const span = node('span', '', 'recu-f');
+  for (const m of morceaux) span.append(typeof m === 'string' || m instanceof Node ? m : node('em', m[0]));
+  return span;
+}
+function ligneRecu(nom, f, valeur, cls) {
+  const div = node('div', '', 'recu-ligne' + (cls ? ' ' + cls : ''));
+  const n = node('span', '', 'recu-n');
+  n.append(...(Array.isArray(nom) ? nom : [nom]));
+  div.append(n, f, node('span', valeur, 'recu-v'));
+  return div;
+}
+const sous = (lettre, indice) => { const s = document.createElement('span'); s.append(lettre, node('sub', indice)); return s; };
+function renderProposition(p) {
+  const corps = $('recu-corps');
+  if (!p || !p.available) {
+    $('recu-pairs').textContent = '';
+    corps.replaceChildren(node('p', p ? p.reason : 'Pas de proposition pour ce profil.', 'predicted-note'));
+    return;
+  }
+  const a = p.alpha, [ml, pairs, grille] = p.ancres;
+  $('recu-pairs').textContent = `Pairs retenus : ${p.pairs.scope}, ${p.pairs.count} personne${p.pairs.count > 1 ? 's' : ''}`;
+  const lignes = [];
+  // α : comme une ligne de calcul (option 1 du 04/12/2026).
+  const fAlpha = a.defaut ? formule(`${a.detail}`)
+    : a.methode === 'matrice' ? formule('matrice(Compétence N-1 = ', [a.competence], ', Performance N-1 = ', [a.performance], ')')
+    : formule(`barème(Compétence N-1 = `, [a.competence], ', Performance N-1 = ', [a.performance], ')');
+  lignes.push(ligneRecu('Coefficient α', fAlpha, virgule(a.valeur)));
+  // Salaire ML.
+  let fMl;
+  if (p.actuel != null) {
+    const yc = ml.y_cible, ya = ml.y_actuel;
+    fMl = formule('Fixe_Annuel_MAD + max(0, Ŷ', node('sub', 'cible'), ' − Ŷ', node('sub', 'actuel'), ') = ',
+      [yc != null && ya != null ? `${mad(p.actuel)} + max(0, ${mad(yc)} − ${mad(ya)})` : `${mad(p.actuel)} + 0`]);
+  } else fMl = formule('Ŷ = salaire prédit pour le profil');
+  lignes.push(ligneRecu('Salaire ML', fMl, mad(ml.valeur)));
+  // Salaire Pairs.
+  lignes.push(pairs.valeur == null ? ligneRecu('Salaire Pairs', formule(pairs.detail), '—', 'recu-off')
+    : ligneRecu('Salaire Pairs', formule('P25 = ', [mad(pairs.p25)], ' · P75 = ', [mad(pairs.p75)], ' → ',
+        [`${mad(pairs.p25)} + ${virgule(a.valeur)} × (${mad(pairs.p75)} − ${mad(pairs.p25)})`]), mad(pairs.valeur)));
+  // Salaire Grille.
+  const haut = p.grille_haut;
+  lignes.push(ligneRecu('Salaire Grille', formule('Min = ', [mad(grille.bas)], ` · ${haut} = `, [mad(grille.haut)], ' → ',
+    [`${mad(grille.bas)} + ${virgule(a.valeur)} × (${mad(grille.haut)} − ${mad(grille.bas)})`]), mad(grille.valeur)));
+  // Trois ancrages à venir (demande du 04/12/2026), chacun sur sa ligne comme le Salaire ML : en cours, sans valeur
+  // ni poids, ils ne comptent pas encore dans le calcul.
+  for (const nom of ['Historique dossiers', 'Prétention', 'Situation actuelle'])
+    lignes.push(ligneRecu(nom, formule(node('span', 'En cours', 'en-cours'), ' à définir'), '—', 'recu-off'));
+  // Le calcul.
+  const termes = p.ancres.filter(x => x.poids > 0);
+  const calc = node('div', '', 'recu-calc');
+  const l1 = node('p', ''), t1 = node('span', '');
+  t1.append(sous('S', 'Proposition'), ' = ' + termes.map(x => `${pct(x.poids)} × Salaire ${x.cle === 'ml' ? 'ML' : x.nom}`).join(' + '));
+  l1.append(t1);
+  const l2 = node('p', '= ' + termes.map(x => `${x.poids.toFixed(2).replace('.', ',')} × ${mad(x.valeur)}`).join(' + '), 'recu-gris');
+  const l3 = node('p', '', 'recu-gris');
+  l3.append(node('span', '= ' + termes.map(x => mad(x.poids * x.valeur)).join(' + ')), node('b', '= ' + mad(p.proposition)));
+  const l4 = node('p', '', 'recu-total');
+  const gauche = node('span', '');
+  gauche.append(sous('S', 'Final'), p.actuel != null
+    ? ` = max(Fixe_Annuel_MAD, min(Max, S_Proposition)) = max(${mad(p.actuel)}, min(${mad(p.max)}, ${mad(p.proposition)}))`
+    : ` = min(Max, S_Proposition) = min(${mad(p.max)}, ${mad(p.proposition)})`);
+  l4.append(gauche, node('span', '= ' + mad(p.final)));
+  calc.append(l1, l2, l3, l4);
+  if (p.bornage) calc.append(node('p', `Bornage : ${p.bornage}.`, 'recu-bornage' + (p.hors_grille ? ' hors-grille' : '')));
+  // Le salaire proposé.
+  const tot = node('div', '', 'recu-tot'), g = node('div', '');
+  const big = node('p', '', 'predicted');
+  big.append(mad(p.final), ' ', node('small', meta ? meta.unit : 'MAD / an'));
+  g.append(node('h2', 'Salaire proposé'), big);
+  tot.append(g);
+  if (p.augmentation != null) tot.append(node('span', `${signeMad(p.augmentation)} MAD · ${signe(p.augmentation_pct)} %`,
+    'recu-hausse' + (p.augmentation > 0 ? ' up' : '')));
+  corps.replaceChildren(node('p', 'Ancrages', 'recu-sec'), ...lignes, node('p', 'Calcul de la proposition', 'recu-sec'), calc, tot);
+}
+// La colonne de droite d'un salarié : la proposition (par défaut) ou la situation cible, quand le profil est modifié.
+let vueDroite = 'proposition';
+$('vers-cible').addEventListener('click', () => { vueDroite = 'cible'; calculer(); });
+$('vers-proposition').addEventListener('click', () => { vueDroite = 'proposition'; calculer(); });
+
 // ---------- Le résultat ----------
 // Pour un nouveau collaborateur : à gauche le salaire prédit et ses montants (brut, FR et IV à saisir,
 // référence, net), présentés comme une situation cible ; à droite la figure. Les deux modes se lisent ainsi
@@ -488,6 +578,10 @@ function renderNouveau(data) {
   $('actuelle').hidden = $('cible-note').hidden = $('cible-lignes').hidden = true;
   $('verdict').hidden = $('bloc-predit').hidden = $('cible-title').hidden = false;
   $('cible-title').textContent = 'Nouveau collaborateur';
+  $('vers-proposition').hidden = $('vers-cible').hidden = true;
+  // La proposition, au-dessus de la figure (depuis le 04/12/2026).
+  $('proposition').hidden = r.predicted == null;
+  renderProposition(data.proposition);
   // Les montants n'ont de sens qu'avec un salaire prédit.
   $('tuiles').hidden = r.predicted == null;
   $('verdict').className = 'verdict' + (r.predicted == null ? ' insufficient' : '');
@@ -517,8 +611,15 @@ function renderSalarie(data, message, modifiees) {
   $('tuiles').hidden = true;
   $('actuelle').hidden = false;
   renderActuelle();
-  $('verdict').hidden = !modifiees;
-  $('sim').classList.toggle('seule', !modifiees);
+  // La colonne de droite (depuis le 04/12/2026) : la proposition salariale, toujours ; si le profil est modifié, un
+  // bouton bascule vers la situation cible. Sans modification, la proposition est celle du profil actuel.
+  const voirCible = !!modifiees && vueDroite === 'cible';
+  $('verdict').hidden = !voirCible;
+  $('proposition').hidden = voirCible;
+  $('vers-cible').hidden = !modifiees;
+  $('vers-proposition').hidden = false;
+  $('sim').classList.remove('seule');
+  renderProposition(data ? data.proposition : salarie.proposition);
   $('cible-title').hidden = $('cible-lignes').hidden = false;
   $('cible-title').textContent = 'Situation cible';
   $('bloc-predit').hidden = !(r || message);
@@ -622,6 +723,7 @@ function renderToday(s) {
 // ---------- Le choix du salarié ----------
 // Retrouve le salarié, remplit le formulaire avec son vrai profil et montre sa situation actuelle.
 async function charger(matricule) {
+  vueDroite = 'proposition';
   fermer();
   $('lookup-error').hidden = true;
   $('recherche').disabled = true;
