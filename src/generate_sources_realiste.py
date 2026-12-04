@@ -779,8 +779,10 @@ def main():
         emp_rows.append({
             # Identifiant provisoire sur 5 chiffres, ex. "Mat00042".
             "Matricule": f"Mat{matricule:05d}",
-            # Nom anonymise (donnees fictives).
-            "Nom": "nan",
+            # Nom et prenom anonymises (donnees fictives) : tout le monde s'appelle « Nom Prenom »,
+            # pour que l'aide a la decision ait quelque chose a afficher a cote du matricule.
+            "Nom": "Nom",
+            "Prenom": "Prenom",
             # Entite N1 = le pole, ex. "Pole 3".
             "Entite_N1": f"Pole {pole}",
             # Entite N2 tiree plus haut, ex. "P3-E07".
