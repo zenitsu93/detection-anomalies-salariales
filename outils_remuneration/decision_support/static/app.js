@@ -528,9 +528,10 @@ function renderProposition(p) {
   const haut = p.grille_haut;
   lignes.push(ligneRecu('Salaire Grille', formule('Min = ', [mad(grille.bas)], ` · ${haut} = `, [mad(grille.haut)], ' → ',
     [`${mad(grille.bas)} + ${virgule(a.valeur)} × (${mad(grille.haut)} − ${mad(grille.bas)})`]), mad(grille.valeur)));
-  // Historique dossiers : en cours, sans valeur ni poids.
-  lignes.push(ligneRecu('Historique dossiers',
-    formule(node('span', 'En cours', 'en-cours'), ' Prétention : à définir · Situation actuelle : à définir'), '—', 'recu-off'));
+  // Trois ancrages à venir (demande du 04/12/2026), chacun sur sa ligne comme le Salaire ML : en cours, sans valeur
+  // ni poids, ils ne comptent pas encore dans le calcul.
+  for (const nom of ['Historique dossiers', 'Prétention', 'Situation actuelle'])
+    lignes.push(ligneRecu(nom, formule(node('span', 'En cours', 'en-cours'), ' à définir'), '—', 'recu-off'));
   // Le calcul.
   const termes = p.ancres.filter(x => x.poids > 0);
   const calc = node('div', '', 'recu-calc');
