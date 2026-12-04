@@ -95,11 +95,6 @@ rules:
     - "Niveau|Job_Family"
     - "Niveau"
 
-  # Aide à la décision, repères internes (depuis le 02/12/2026) : sous ce nombre de comparables (même entité
-  # et même poste, ou même entité et même niveau), la page masque leurs statistiques (P25, médiane, P75), pour
-  # qu'on ne puisse pas deviner un salaire. Valeur provisoire, à confirmer par le métier.
-  seuil_confidentialite: 5
-
   # Sur quoi se mesure l'écart aux collègues (depuis le 10/11/2026) :
   # - log : en proportion (le logarithme du salaire). « 20 % de moins » pèse autant que « 20 % de plus »,
   #   et quand le groupe mélange plusieurs métiers (étape « Niveau »), on compare la position dans la
