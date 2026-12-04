@@ -39,8 +39,15 @@ proposition:
   poids_competence: 0.5
   poids_performance: 0.5
 
-  # Les pairs : même Entite_N1 + Entite_N2 + poste s'ils sont au moins pairs_minimum (le salarié exclu),
-  # sinon même Entite_N1 + Entite_N2 + niveau, sinon pas d'ancre pairs.
+  # Les pairs (le salarié exclu) : les personnes qui ont les mêmes valeurs dans les colonnes pairs_entites,
+  # puis le même critère, pris dans l'ordre de pairs_ordre. Le premier groupe d'au moins pairs_minimum
+  # personnes est retenu ; aucun : pas d'ancre pairs (poids sans_pairs).
+  # - pairs_entites : les colonnes d'entité du fichier des salariés, par exemple [Entite_N1, Entite_N2],
+  #   [Entite_N1] pour élargir, [Entite_N1, Entite_N2, Entite_N3] pour resserrer, [] pour toute l'entreprise ;
+  # - pairs_ordre : poste (même code poste) et / ou niveau (même niveau), dans l'ordre où les essayer.
+  #   Le poids de chaque critère est dans poids (ci-dessous), sous le même nom.
+  pairs_entites: [Entite_N1, Entite_N2]
+  pairs_ordre: [poste, niveau]
   pairs_minimum: 5
 
   # Les poids des trois ancres (ML, Pairs, Grille), selon les pairs retenus. Chaque ligne fait 1.
