@@ -1,0 +1,59 @@
+# Le référentiel de la proposition salariale (demande du 04/12/2026).
+# Ce fichier est séparé du moteur : on peut changer α, les poids ou les règles de bornage ici sans
+# toucher au calcul des trois ancres (decision_support/proposition.py). Relancer l'interface après une
+# modification.
+#
+# La proposition = w_ML × S_ML + w_Pairs × S_Pairs + w_Grille × S_Grille, puis bornée :
+#   S_ML     = salaire actuel + max(0, Ŷ cible − Ŷ actuel)   (saut structurel du poste, sans α)
+#   S_Pairs  = P25 + α × (P75 − P25) des collègues retenus
+#   S_Grille = Min + α × (haut − Min) de la grille cible (haut = Mid par défaut, voir grille_haut)
+#   S_Final  = max(salaire actuel, min(Max de la grille, proposition))
+#
+# α (de 0 à 1) dit où placer le salarié entre le bas et le haut des pairs et de la grille. Il vient de
+# Competence_N1 (note 1 à 5) et de Performance_N1 (5 paliers).
+
+proposition:
+  # Bloc 0 : le module α.
+  # - matrice : option A, la valeur exacte de chaque couple (compétence, performance), dans matrice_alpha ;
+  # - bareme : option B, un score par palier (bareme_competence, bareme_performance), combinés avec
+  #   poids_competence et poids_performance.
+  alpha_methode: matrice
+
+  # α quand la compétence ou la performance manque (case vide, « Non précisé », « Non calculée », « Inconnu »).
+  alpha_defaut: 0.5
+
+  # Option A : une ligne par note de compétence N-1 (1 = Très insuffisant ... 5 = Exceptionnel), une
+  # colonne par palier de performance N-1, dans cet ordre :
+  #   Très en dessous, Proche de l'objectif, A l'objectif, Supérieur à l'objectif, Très au-delà.
+  # Valeurs de départ = le barème B (0,5 × compétence + 0,5 × performance) : à calibrer avec les RH.
+  matrice_alpha:
+    1: [0.000, 0.125, 0.250, 0.375, 0.500]
+    2: [0.125, 0.250, 0.375, 0.500, 0.625]
+    3: [0.250, 0.375, 0.500, 0.625, 0.750]
+    4: [0.375, 0.500, 0.625, 0.750, 0.875]
+    5: [0.500, 0.625, 0.750, 0.875, 1.000]
+
+  # Option B : le score de chaque palier (note 1 à 5), puis leur combinaison.
+  bareme_competence: [0.0, 0.25, 0.5, 0.75, 1.0]
+  bareme_performance: [0.0, 0.25, 0.5, 0.75, 1.0]
+  poids_competence: 0.5
+  poids_performance: 0.5
+
+  # Les pairs : même Entite_N1 + Entite_N2 + poste s'ils sont au moins pairs_minimum (le salarié exclu),
+  # sinon même Entite_N1 + Entite_N2 + niveau, sinon pas d'ancre pairs.
+  pairs_minimum: 5
+
+  # Les poids des trois ancres (ML, Pairs, Grille), selon les pairs retenus. Chaque ligne fait 1.
+  poids:
+    poste: [0.40, 0.40, 0.20]
+    niveau: [0.50, 0.20, 0.30]
+    sans_pairs: [0.60, 0.00, 0.40]
+
+  # Le haut de la grille pour S_Grille : Mid (politique de « conformité » : un excellent profil s'arrête
+  # au Mid) ou Max (α = 1 mène au Max, comme α = 1 mène au P75 des pairs).
+  grille_haut: Mid
+
+  # Sans promotion (même métier et même niveau), S_ML vaut le salaire actuel et tire la proposition vers
+  # lui. garder : c'est voulu, on garde son poids. retirer : son poids est réparti entre les pairs et la
+  # grille, au prorata de leurs poids.
+  sml_sans_promotion: garder
