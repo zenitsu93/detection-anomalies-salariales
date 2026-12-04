@@ -372,7 +372,7 @@ function proposerIvFr(p) {
 // Les six cartes du nouveau collaborateur, dans l'ordre du tableau (depuis le 03/12/2026). Les cartes FR et IV
 // annuels se remplissent (saisir : true).
 const TUILES = [
-  {cle: 'brut', nom: 'Salaire brut annuel', note: 'Le salaire proposé pour ce profil'},
+  {cle: 'brut', nom: 'Salaire brut annuel', note: 'Le salaire prédit pour ce profil'},
   {cle: 'fr_annuel', nom: 'FR annuel', saisir: true},
   {cle: 'iv_annuel', nom: 'IV annuel', saisir: true},
   {cle: 'reference', nom: 'Salaire annuel de référence', note: 'Brut + FR et IV annuels'},
@@ -575,20 +575,19 @@ function renderNouveau(data) {
   $('actuelle').hidden = $('cible-note').hidden = $('cible-lignes').hidden = true;
   $('verdict').hidden = $('bloc-predit').hidden = $('cible-title').hidden = false;
   $('cible-title').textContent = 'Nouveau collaborateur';
-  // Le calcul de la proposition, au-dessus de la figure (depuis le 04/12/2026).
-  propose = finalDe(data.proposition);
-  $('proposition').hidden = r.predicted == null;
-  renderProposition(data.proposition);
+  // Un nouveau collaborateur : la prédiction seule, sans proposition ni calcul (demande du 04/12/2026).
+  propose = null;
+  $('proposition').hidden = true;
   // Les montants n'ont de sens qu'avec un salaire prédit.
   $('tuiles').hidden = r.predicted == null;
   $('verdict').className = 'verdict' + (r.predicted == null ? ' insufficient' : '');
   $('result-profile').textContent = ligneProfil(profile);
-  // Le grand chiffre : le salaire proposé ; le salaire prédit (Salaire ML) est dans le calcul, à côté.
-  $('predicted').textContent = r.predicted == null ? '—' : mad(propose ?? r.predicted);
-  $('predicted-note').textContent = propose != null ? `Salaire prédit pour ce profil : ${madU(r.predicted)}. ` + noteProposee(data.proposition) : notePredit(r);
+  // Le grand chiffre : le salaire prédit.
+  $('predicted').textContent = r.predicted == null ? '—' : mad(r.predicted);
+  $('predicted-note').textContent = notePredit(r);
   $('flag').hidden = true;
-  $('predit-titre').textContent = propose != null ? 'Salaire proposé' : 'Salaire prédit';
-  renderFigure(band, r, propose ?? r.predicted, null, data.comparables, data.negociation);
+  $('predit-titre').textContent = 'Salaire prédit';
+  renderFigure(band, r, r.predicted, null, data.comparables, data.negociation);
   renderReperes(data.comparables, 'Comparables', r.predicted, 'Salaire prédit', data.negociation, band);
   proposerIvFr(data.iv_fr);
   majCible();
