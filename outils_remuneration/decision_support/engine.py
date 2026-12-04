@@ -602,35 +602,43 @@ class DecisionEngine:
                 "iv_fr": self._iv_fr(poste)}
 
     def _pairs_proposition(self, ligne, entite, niveau, poste):
-        """Les pairs de la proposition (demande du 04/12/2026) : même Entite_N1 + Entite_N2 et même poste s'ils
-        sont au moins pairs_minimum, sinon même Entite_N1 + Entite_N2 et même niveau, sinon aucun. Le salarié n'est
-        jamais son propre pair. Différent des comparables de la figure (entité la plus fine, sans seuil) : c'est la
-        règle de la proposition. Montants en MAD."""
+        """Les pairs de la proposition (demande du 04/12/2026), réglés dans config/proposition.yaml : mêmes valeurs des
+        colonnes pairs_entites (Entite_N1 + Entite_N2 par défaut), puis chaque critère de pairs_ordre tour à tour (même
+        poste, puis même niveau par défaut) ; le premier groupe d'au moins pairs_minimum personnes est retenu, sinon
+        aucun. Le salarié n'est jamais son propre pair. Différent des comparables de la figure (entité la plus fine,
+        sans seuil) : c'est la règle de la proposition. Montants en MAD."""
         minimum = int(self.prop["pairs_minimum"])
+        entites = list(self.prop["pairs_entites"])
         vide = {"niveau": "sans_pairs", "count": 0}
-        if not {"Entite_N1", "Entite_N2"} <= set(self.employees.columns):
-            return {**vide, "scope": "le fichier n'a pas Entite_N1 et Entite_N2 : pas d'ancre pairs"}
+        manquantes = [c for c in entites if c not in self.employees.columns]
+        if manquantes:
+            return {**vide, "scope": f"le fichier n'a pas {', '.join(manquantes)} : pas d'ancre pairs"}
         if ligne is not None:
-            n1, n2 = key(ligne.get("Entite_N1")), key(ligne.get("Entite_N2"))
+            valeurs = [key(ligne.get(c)) for c in entites]
         else:
-            # Nouveau collaborateur : l'entité choisie dans le profil donne son N1 et son N2.
+            # Nouveau collaborateur : l'entité choisie dans le profil donne les autres niveaux d'entité.
             trouve = self.employees.loc[self.employees[self.col_entite] == key(entite)] if self.col_entite and key(entite) else None
-            if trouve is None or trouve.empty:
+            if entites and (trouve is None or trouve.empty):
                 return {**vide, "scope": "choisir l'entité pour avoir des pairs"}
-            n1, n2 = key(trouve.iloc[0].Entite_N1), key(trouve.iloc[0].Entite_N2)
-        base = self.employees.loc[(self.employees.Entite_N1.map(key) == n1) & (self.employees.Entite_N2.map(key) == n2)]
+            valeurs = [key(trouve.iloc[0][c]) for c in entites]
+        base = self.employees
+        for colonne, valeur in zip(entites, valeurs):
+            base = base.loc[base[colonne].map(key) == valeur]
         if ligne is not None and "Matricule" in base:
             base = base.loc[base.Matricule.map(key).str.upper() != key(ligne.Matricule).upper()]
         groupes = []
-        if poste and self.col_poste:
-            groupes.append(("poste", base.loc[base[self.col_poste] == key(poste)]))
-        groupes.append(("niveau", base.loc[base.Niveau == key(niveau)]))
+        for critere in self.prop["pairs_ordre"]:
+            if critere == "poste" and poste and self.col_poste:
+                groupes.append(("poste", base.loc[base[self.col_poste] == key(poste)]))
+            elif critere == "niveau":
+                groupes.append(("niveau", base.loc[base.Niveau == key(niveau)]))
+        debut = f"même {' + '.join(entites)} et " if entites else ""
         for niveau_pairs, groupe in groupes:
             if len(groupe) >= minimum:
                 q25, q75 = groupe.Fixe_Annuel_MAD.quantile([.25, .75]).tolist()
                 return {"niveau": niveau_pairs, "count": len(groupe), "p25": mad(q25), "p75": mad(q75),
-                        "scope": prop.PERIMETRES[niveau_pairs] + f" ({n1} · {n2})"}
-        return {**vide, "count": max(len(g) for _, g in groupes),
+                        "scope": f"{debut}même {niveau_pairs}" + (f" ({' · '.join(valeurs)})" if valeurs else "")}
+        return {**vide, "count": max((len(g) for _, g in groupes), default=0),
                 "scope": prop.PERIMETRES["sans_pairs"].format(minimum)}
 
     @staticmethod
