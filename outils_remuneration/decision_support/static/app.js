@@ -609,14 +609,15 @@ function renderSalarie(data, message, modifiees) {
   $('tuiles').hidden = true;
   $('actuelle').hidden = false;
   renderActuelle();
-  // La situation cible est la proposition salariale (option 2 du 04/12/2026) : toujours à droite, son brut est le
-  // salaire proposé ; sans modification du profil, c'est la proposition pour son profil actuel. Le calcul (ancrages,
-  // poids, bornage) s'écrit en pleine largeur sous les deux situations, avant la figure.
-  const prop = data ? data.proposition : message ? null : salarie.proposition;
-  propose = finalDe(prop);
-  $('verdict').hidden = false;
-  $('sim').classList.remove('seule');
-  $('proposition').hidden = !prop;
+  // La situation cible est la proposition salariale (option 2 du 04/12/2026) : à droite, son brut est le salaire
+  // proposé ; le calcul (ancrages, poids, bornage) s'écrit en pleine largeur sous les deux situations, avant la
+  // figure. Rien de modifié dans le profil : ni situation cible ni calcul, la situation actuelle seule (demande du
+  // 04/12/2026).
+  const prop = data ? data.proposition : null;
+  propose = modifiees ? finalDe(prop) : null;
+  $('verdict').hidden = !modifiees;
+  $('sim').classList.toggle('seule', !modifiees);
+  $('proposition').hidden = !(modifiees && prop);
   renderProposition(prop);
   $('cible-title').hidden = $('cible-lignes').hidden = false;
   $('cible-title').textContent = 'Situation cible';
@@ -633,7 +634,7 @@ function renderSalarie(data, message, modifiees) {
   if (data) renderReperes(data.comparables);
   else renderReperes(salarie.comparables);
   if (data) proposerIvFr(data.iv_fr);
-  majCible();
+  if (modifiees) majCible();
 }
 async function demander(adresse, corps, signal) {
   const response = await fetch(adresse, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(corps), signal});
