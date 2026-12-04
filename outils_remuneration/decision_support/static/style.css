@@ -347,11 +347,11 @@ footer { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); 
 /* ---------- La proposition salariale (depuis le 04/12/2026, concept C « reçu ») ----------
    Une ligne par ancrage : le nom, la formule avec ses chiffres (gris, chiffres en noir), la valeur. Puis le calcul,
    puis le salaire proposé sur fond vert. Les titres ne se coupent jamais (white-space: nowrap). */
-.sim.deux > .verdict.recu { display: block; grid-column: 2; grid-row: 1 / span 5; border-right: 0; }
+.sim.deux { grid-template-rows: repeat(6, auto) 1fr; }
+.sim.deux > .verdict.recu { display: block; grid-column: 1 / -1; grid-row: 6; border-right: 0; border-top: 1px solid var(--line-soft); }
+.sim.deux .ruler-card { grid-row: 7; }
 .sim.nouveau .verdict.recu { grid-column: 2; grid-row: 1; border-right: 0; border-bottom: 1px solid var(--line-soft); }
 .sim.nouveau:has(.recu:not([hidden])) .ruler-card { grid-row: 2; }
-.recu-tete { display: flex; align-items: center; gap: 10px; }
-.recu-tete .bascule { margin-left: auto; padding: 2px 10px; font-size: 12px; white-space: nowrap; }
 .recu-sec { margin-top: 6px; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; white-space: nowrap; }
 .recu-ligne { display: grid; grid-template-columns: 128px minmax(0, 1fr) auto; gap: 10px; align-items: baseline;
   padding: min(4px + var(--gain) * .01, 8px) 0; border-top: 1px solid var(--line-soft); }
@@ -369,8 +369,3 @@ footer { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); 
 .recu-calc .recu-total { margin-top: 3px; padding-top: 4px; border-top: 1px dashed var(--line); font-weight: 700; }
 .recu-bornage { color: var(--warn); }
 .recu-bornage.hors-grille { color: var(--error); }
-.recu-tot { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 6px; padding: 6px 12px; background: #e6f2ea; border-radius: var(--radius); }
-.recu-hausse { font-weight: 600; color: var(--muted); white-space: nowrap; }
-.recu-hausse.up { color: var(--ok); }
-/* Avec la proposition à droite, sa colonne est plus large : ses formules tiennent sur une ligne. */
-.sim.deux:has(> .recu:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }

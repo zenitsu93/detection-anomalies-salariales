@@ -101,7 +101,7 @@
                  ce profil, puis les montants, avec le FR et l'IV mensuels modifiables ici (ils ne font pas partie
                  du profil). Pour un nouveau collaborateur, ce bloc porte seul le salaire prédit. -->
             <div id="verdict" class="verdict">
-              <div class="recu-tete"><h3 class="situation" id="cible-title" hidden>Situation cible</h3><button type="button" class="ghost bascule" id="vers-proposition" hidden>Voir la proposition salariale</button></div>
+              <h3 class="situation" id="cible-title" hidden>Situation cible</h3>
               <p class="verdict-profile" id="result-profile"></p>
               <div id="bloc-predit">
                 <h2 id="predit-titre">Salaire prédit</h2>
@@ -113,11 +113,11 @@
               <table class="lignes" id="cible-lignes" hidden></table>
               <p class="predicted-note" id="cible-note" hidden></p>
             </div>
-            <!-- La proposition salariale (depuis le 04/12/2026, concept C, « reçu ») : α, les ancrages avec leurs formules
-                 et leurs valeurs, puis le calcul complet et le salaire proposé. Pour un salarié, elle prend la colonne de
-                 droite ; si le profil est modifié, un bouton bascule entre elle et la situation cible. Remplie par app.js. -->
+            <!-- Le calcul de la proposition salariale (depuis le 04/12/2026, option 2) : α, les ancrages avec leurs formules
+                 et leurs valeurs, puis le calcul. Le salaire proposé lui-même est le grand chiffre de la situation cible.
+                 Salarié : en pleine largeur sous les deux situations ; nouveau collaborateur : au-dessus de la figure. -->
             <div id="proposition" class="verdict recu" hidden>
-              <div class="recu-tete"><h3 class="situation">Proposition salariale</h3><button type="button" class="ghost bascule" id="vers-cible" hidden>Voir la situation cible</button></div>
+              <h3 class="situation">Comment le salaire proposé est calculé</h3>
               <p class="verdict-profile" id="recu-pairs"></p>
               <div id="recu-corps"></div>
             </div>

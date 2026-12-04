@@ -179,7 +179,7 @@ function renderFigure(band, r, cible, reel, comp, nego) {
   const egaux = reel != null && cible === reel;
   const xs = egaux ? [['cible', cible, `Actuel = cible ${mad(cible)}`]]
     : [reel != null ? ['actuel', reel, `Actuel ${mad(reel)}`] : null,
-      cible != null ? ['cible', cible, `${mode === 'nouveau' ? 'Prédit' : 'Cible'} ${mad(cible)}`] : null].filter(Boolean);
+      cible != null ? ['cible', cible, `${propose != null ? 'Proposé' : mode === 'nouveau' ? 'Prédit' : 'Cible'} ${mad(cible)}`] : null].filter(Boolean);
   const proches = xs.length === 2 && Math.abs(pos(xs[0][1]) - pos(xs[1][1])) < 18;
   xs.sort((a, b) => a[1] - b[1]).forEach(([cls, v, text], i) =>
     tete.append(label(v, text, cls + ' ' + (proches ? (i === 0 ? 'upto' : 'from') : centre(pos(v))))));
@@ -241,7 +241,7 @@ function renderFigure(band, r, cible, reel, comp, nego) {
   }
   fig.classList.toggle('sans-tete', !xs.length);
   $('key-target').hidden = cible == null;
-  $('key-target').querySelector('span').textContent = mode === 'nouveau' ? 'Salaire prédit' : 'Salaire cible';
+  $('key-target').querySelector('span').textContent = propose != null ? 'Salaire proposé' : mode === 'nouveau' ? 'Salaire prédit' : 'Salaire cible';
   $('key-real').hidden = reel == null;
   $('key-range').hidden = !avecPredit;
   $('key-nego').hidden = !negoOk;
@@ -372,7 +372,7 @@ function proposerIvFr(p) {
 // Les six cartes du nouveau collaborateur, dans l'ordre du tableau (depuis le 03/12/2026). Les cartes FR et IV
 // annuels se remplissent (saisir : true).
 const TUILES = [
-  {cle: 'brut', nom: 'Salaire brut annuel', note: 'Le salaire prédit pour ce profil'},
+  {cle: 'brut', nom: 'Salaire brut annuel', note: 'Le salaire proposé pour ce profil'},
   {cle: 'fr_annuel', nom: 'FR annuel', saisir: true},
   {cle: 'iv_annuel', nom: 'IV annuel', saisir: true},
   {cle: 'reference', nom: 'Salaire annuel de référence', note: 'Brut + FR et IV annuels'},
@@ -434,9 +434,10 @@ const TOUCHES = {fr_annuel: ['fr_annuel', 'reference', 'net_global'],
 // Pour un salarié, une ligne que le salaire brut fait changer passe en jaune, avec l'écart écrit devant.
 async function majCible() {
   const predite = predit && predit.predicted != null ? predit.predicted : null;
-  if (!salarie && predite == null) return;
+  if (!salarie && predite == null && propose == null) return;
   // Le salaire brut de la cible : le salaire retenu (jamais plus bas que l'actuel pour un salarié).
-  const numero = ++revisionCible, brut = predite != null ? salaireRetenu(predit) : salarie.salary;
+  // Depuis le 04/12/2026, le salaire proposé ; sans proposition, comme avant.
+  const numero = ++revisionCible, brut = propose ?? (predite != null ? salaireRetenu(predit) : salarie.salary);
   // Le FR et l'IV annuels de départ : ceux du fichier pour un salarié, rien pour un nouveau collaborateur.
   const depart = cle => salarie && salarie[cle === 'fr_annuel' ? 'fr_renseigne' : 'iv_renseigne'] ? salarie.actuelle[cle] : null;
   // Le serveur compte en mensuel : l'annuel / 12.
@@ -549,20 +550,16 @@ function renderProposition(p) {
   l4.append(gauche, node('span', '= ' + mad(p.final)));
   calc.append(l1, l2, l3, l4);
   if (p.bornage) calc.append(node('p', `Bornage : ${p.bornage}.`, 'recu-bornage' + (p.hors_grille ? ' hors-grille' : '')));
-  // Le salaire proposé.
-  const tot = node('div', '', 'recu-tot'), g = node('div', '');
-  const big = node('p', '', 'predicted');
-  big.append(mad(p.final), ' ', node('small', meta ? meta.unit : 'MAD / an'));
-  g.append(node('h2', 'Salaire proposé'), big);
-  tot.append(g);
-  if (p.augmentation != null) tot.append(node('span', `${signeMad(p.augmentation)} MAD · ${signe(p.augmentation_pct)} %`,
-    'recu-hausse' + (p.augmentation > 0 ? ' up' : '')));
-  corps.replaceChildren(node('p', 'Ancrages', 'recu-sec'), ...lignes, node('p', 'Calcul de la proposition', 'recu-sec'), calc, tot);
+  // Le salaire proposé s'écrit en grand dans la situation cible (option 2 du 04/12/2026), pas ici.
+  corps.replaceChildren(node('p', 'Ancrages', 'recu-sec'), ...lignes, node('p', 'Calcul', 'recu-sec'), calc);
 }
-// La colonne de droite d'un salarié : la proposition (par défaut) ou la situation cible, quand le profil est modifié.
-let vueDroite = 'proposition';
-$('vers-cible').addEventListener('click', () => { vueDroite = 'cible'; calculer(); });
-$('vers-proposition').addEventListener('click', () => { vueDroite = 'proposition'; calculer(); });
+// La situation cible EST la proposition salariale (demande du 04/12/2026) : son salaire brut est le salaire proposé
+// (S_Final). propose : ce montant, ou null s'il n'y a pas de proposition (pas de grille, profil incomplet).
+let propose = null;
+const finalDe = p => p && p.available ? p.final : null;
+// La phrase sous le salaire proposé : l'écart avec le salaire actuel, et le bornage s'il a joué.
+const noteProposee = p => [p.augmentation != null ? `${signeMad(p.augmentation)} MAD (${signe(p.augmentation_pct)} %) par rapport au salaire actuel.` : '',
+  p.bornage ? `Bornage : ${p.bornage}.` : ''].filter(Boolean).join(' ');
 
 // ---------- Le résultat ----------
 // Pour un nouveau collaborateur : à gauche le salaire prédit et ses montants (brut, FR et IV à saisir,
@@ -578,19 +575,20 @@ function renderNouveau(data) {
   $('actuelle').hidden = $('cible-note').hidden = $('cible-lignes').hidden = true;
   $('verdict').hidden = $('bloc-predit').hidden = $('cible-title').hidden = false;
   $('cible-title').textContent = 'Nouveau collaborateur';
-  $('vers-proposition').hidden = $('vers-cible').hidden = true;
-  // La proposition, au-dessus de la figure (depuis le 04/12/2026).
+  // Le calcul de la proposition, au-dessus de la figure (depuis le 04/12/2026).
+  propose = finalDe(data.proposition);
   $('proposition').hidden = r.predicted == null;
   renderProposition(data.proposition);
   // Les montants n'ont de sens qu'avec un salaire prédit.
   $('tuiles').hidden = r.predicted == null;
   $('verdict').className = 'verdict' + (r.predicted == null ? ' insufficient' : '');
   $('result-profile').textContent = ligneProfil(profile);
-  $('predicted').textContent = r.predicted == null ? '—' : mad(r.predicted);
-  $('predicted-note').textContent = notePredit(r);
+  // Le grand chiffre : le salaire proposé ; le salaire prédit (Salaire ML) est dans le calcul, à côté.
+  $('predicted').textContent = r.predicted == null ? '—' : mad(propose ?? r.predicted);
+  $('predicted-note').textContent = propose != null ? `Salaire prédit pour ce profil : ${madU(r.predicted)}. ` + noteProposee(data.proposition) : notePredit(r);
   $('flag').hidden = true;
-  $('predit-titre').textContent = 'Salaire prédit';
-  renderFigure(band, r, r.predicted, null, data.comparables, data.negociation);
+  $('predit-titre').textContent = propose != null ? 'Salaire proposé' : 'Salaire prédit';
+  renderFigure(band, r, propose ?? r.predicted, null, data.comparables, data.negociation);
   renderReperes(data.comparables, 'Comparables', r.predicted, 'Salaire prédit', data.negociation, band);
   proposerIvFr(data.iv_fr);
   majCible();
@@ -611,36 +609,31 @@ function renderSalarie(data, message, modifiees) {
   $('tuiles').hidden = true;
   $('actuelle').hidden = false;
   renderActuelle();
-  // La colonne de droite (depuis le 04/12/2026) : la proposition salariale, toujours ; si le profil est modifié, un
-  // bouton bascule vers la situation cible. Sans modification, la proposition est celle du profil actuel.
-  const voirCible = !!modifiees && vueDroite === 'cible';
-  $('verdict').hidden = !voirCible;
-  $('proposition').hidden = voirCible;
-  $('vers-cible').hidden = !modifiees;
-  $('vers-proposition').hidden = false;
+  // La situation cible est la proposition salariale (option 2 du 04/12/2026) : toujours à droite, son brut est le
+  // salaire proposé ; sans modification du profil, c'est la proposition pour son profil actuel. Le calcul (ancrages,
+  // poids, bornage) s'écrit en pleine largeur sous les deux situations, avant la figure.
+  const prop = data ? data.proposition : message ? null : salarie.proposition;
+  propose = finalDe(prop);
+  $('verdict').hidden = false;
   $('sim').classList.remove('seule');
-  renderProposition(data ? data.proposition : salarie.proposition);
+  $('proposition').hidden = !prop;
+  renderProposition(prop);
   $('cible-title').hidden = $('cible-lignes').hidden = false;
   $('cible-title').textContent = 'Situation cible';
-  $('bloc-predit').hidden = !(r || message);
-  $('verdict').className = 'verdict' + (r && r.predicted != null ? '' : ' insufficient');
+  $('bloc-predit').hidden = false;
+  $('verdict').className = 'verdict' + (propose != null ? '' : ' insufficient');
   $('result-profile').textContent = ligneProfil(data ? data.profile : salarie.profile);
-  // Le grand chiffre : le salaire retenu (le salaire actuel si la prédiction est plus basse).
-  $('predicted').textContent = r && r.predicted != null ? mad(salaireRetenu(r)) : '—';
-  $('predicted-note').textContent = r ? noteCible(r) : message || '';
-  renderFlag(r || {});
-  // La figure n'a de sens qu'avec un salaire prédit à placer dans la grille.
-  // La figure : avec un salaire cible, la grille cible, le salaire retenu (le point) et le salaire actuel (le
-  // trait) ; sans, la grille et les comparables du salarié aujourd'hui, avec son seul salaire actuel.
-  if (r && r.predicted != null) renderFigure(data.band, r, salaireRetenu(r), salarie.salary, data.comparables, data.negociation);
-  else renderFigure(salarie.band, null, null, salarie.salary, salarie.comparables);
-  // Les repères internes : ceux du profil de la cible et la place du salaire retenu ; sans cible calculée,
-  // ceux du salarié aujourd'hui et la place de son salaire actuel.
-  if (data) renderReperes(data.comparables, 'Comparables', r.predicted != null ? salaireRetenu(r) : null,
-    predictionPlusBasse(r) ? 'Salaire retenu' : 'Salaire cible', data.negociation, data.band);
-  else renderReperes(salarie.comparables, 'Comparables', salarie.salary, 'Salaire actuel');
+  $('predit-titre').textContent = 'Salaire proposé';
+  $('predicted').textContent = propose != null ? mad(propose) : '—';
+  $('predicted-note').textContent = propose != null ? noteProposee(prop) : message || (prop ? prop.reason : r ? noteCible(r) : '');
+  $('flag').hidden = true;
+  // La figure : la grille et les comparables du profil cible, le salaire proposé (le point) et le salaire actuel (le trait).
+  if (data) renderFigure(data.band, r, propose, salarie.salary, data.comparables, data.negociation);
+  else renderFigure(salarie.band, null, propose, salarie.salary, salarie.comparables);
+  if (data) renderReperes(data.comparables);
+  else renderReperes(salarie.comparables);
   if (data) proposerIvFr(data.iv_fr);
-  if (modifiees) majCible();
+  majCible();
 }
 async function demander(adresse, corps, signal) {
   const response = await fetch(adresse, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(corps), signal});
@@ -723,7 +716,7 @@ function renderToday(s) {
 // ---------- Le choix du salarié ----------
 // Retrouve le salarié, remplit le formulaire avec son vrai profil et montre sa situation actuelle.
 async function charger(matricule) {
-  vueDroite = 'proposition';
+  propose = null;
   fermer();
   $('lookup-error').hidden = true;
   $('recherche').disabled = true;

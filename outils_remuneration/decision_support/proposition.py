@@ -23,6 +23,8 @@ DEFAUT = {
     "poids_competence": 0.5,
     "poids_performance": 0.5,
     "pairs_minimum": 5,
+    "pairs_entites": ["Entite_N1", "Entite_N2"],
+    "pairs_ordre": ["poste", "niveau"],
     "poids": {"poste": [0.40, 0.40, 0.20], "niveau": [0.50, 0.20, 0.30], "sans_pairs": [0.60, 0.00, 0.40]},
     "grille_haut": "Mid",
     "sml_sans_promotion": "garder",
@@ -66,6 +68,10 @@ def controler(config):
     for cle, poids in config["poids"].items():
         if len(poids) != 3 or abs(sum(poids) - 1) > 1e-6 or min(poids) < 0:
             raise ValueError(f"proposition.yaml : poids.{cle} a 3 poids positifs (ML, Pairs, Grille) qui font 1.")
+    if not isinstance(config["pairs_entites"], list):
+        raise ValueError("proposition.yaml : pairs_entites est une liste de colonnes (ex. [Entite_N1, Entite_N2]).")
+    if not config["pairs_ordre"] or any(c not in ("poste", "niveau") for c in config["pairs_ordre"]):
+        raise ValueError("proposition.yaml : pairs_ordre contient poste et / ou niveau.")
     if int(config["pairs_minimum"]) < 1:
         raise ValueError("proposition.yaml : pairs_minimum vaut au moins 1.")
 
