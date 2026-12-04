@@ -606,21 +606,27 @@ class DecisionEngine:
         colonnes pairs_entites (Entite_N1 + Entite_N2 par défaut), puis chaque critère de pairs_ordre tour à tour (même
         poste, puis même niveau par défaut) ; le premier groupe d'au moins pairs_minimum personnes est retenu, sinon
         aucun. Le salarié n'est jamais son propre pair. Différent des comparables de la figure (entité la plus fine,
-        sans seuil) : c'est la règle de la proposition. Montants en MAD."""
+        sans seuil) : c'est la règle de la proposition. Montants en MAD.
+        L'entité est celle choisie dans le profil, pour un salarié comme pour un nouveau collaborateur (correction du
+        04/12/2026) : un salarié qui change d'entité (mobilité) est comparé aux pairs de l'entité d'accueil, comme le
+        prévoit le cadrage de la N+2. Sans entité choisie, un salarié garde la sienne, lue dans le fichier."""
         minimum = int(self.prop["pairs_minimum"])
         entites = list(self.prop["pairs_entites"])
         vide = {"niveau": "sans_pairs", "count": 0}
         manquantes = [c for c in entites if c not in self.employees.columns]
         if manquantes:
             return {**vide, "scope": f"le fichier n'a pas {', '.join(manquantes)} : pas d'ancre pairs"}
-        if ligne is not None:
-            valeurs = [key(ligne.get(c)) for c in entites]
-        else:
-            # Nouveau collaborateur : l'entité choisie dans le profil donne les autres niveaux d'entité.
-            trouve = self.employees.loc[self.employees[self.col_entite] == key(entite)] if self.col_entite and key(entite) else None
-            if entites and (trouve is None or trouve.empty):
-                return {**vide, "scope": "choisir l'entité pour avoir des pairs"}
+        # L'entité choisie dans le profil donne les autres niveaux d'entité (N1, N2...) : on les lit sur une personne
+        # de cette entité. Un salarié sans entité choisie garde la sienne.
+        trouve = self.employees.loc[self.employees[self.col_entite] == key(entite)] if self.col_entite and key(entite) else None
+        if trouve is not None and not trouve.empty:
             valeurs = [key(trouve.iloc[0][c]) for c in entites]
+        elif ligne is not None:
+            valeurs = [key(ligne.get(c)) for c in entites]
+        elif entites:
+            return {**vide, "scope": "choisir l'entité pour avoir des pairs"}
+        else:
+            valeurs = []
         base = self.employees
         for colonne, valeur in zip(entites, valeurs):
             base = base.loc[base[colonne].map(key) == valeur]
