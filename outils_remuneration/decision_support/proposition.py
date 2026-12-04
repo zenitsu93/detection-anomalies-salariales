@@ -90,12 +90,13 @@ def calculer_alpha(config, competence, performance):
     return {**base, "valeur": round(valeur, 3), "defaut": False, "detail": detail}
 
 
-def calculer(config, alpha, band, pairs, actuel=None, predit=None, effet=None, promotion=True):
+def calculer(config, alpha, band, pairs, actuel=None, predit=None, effet=None, promotion=True, y_cible=None, y_actuel=None):
     """Le moteur : les trois ancres, leurs poids, la proposition et le salaire final.
     alpha : le résultat de calculer_alpha. band : la grille cible (Min, Mid, Max), None si absente.
     pairs : {"niveau": "poste" | "niveau" | "sans_pairs", "count", "p25", "p75", "scope"}.
     actuel : le salaire actuel (None pour un nouveau collaborateur). predit : le salaire prédit pour le profil
-    cible (nouveau collaborateur). effet : Ŷ cible − Ŷ actuel (salarié). promotion : le métier ou le niveau change.
+    cible (nouveau collaborateur). effet : Ŷ cible − Ŷ actuel (salarié), y_cible et y_actuel ses deux termes, pour
+    les écrire. promotion : le métier ou le niveau change.
     Rend None, avec la raison, quand une ancre indispensable manque."""
     if band is None:
         return {"available": False, "reason": "Pas de grille pour ce métier et ce niveau : pas de proposition."}
@@ -135,7 +136,8 @@ def calculer(config, alpha, band, pairs, actuel=None, predit=None, effet=None, p
     return {
         "available": True, "alpha": alpha,
         "ancres": [
-            {"cle": "ml", "nom": "Modèle", "valeur": round(s_ml), "poids": w_ml, "detail": ml_detail},
+            {"cle": "ml", "nom": "Modèle", "valeur": round(s_ml), "poids": w_ml, "detail": ml_detail,
+             "y_cible": y_cible, "y_actuel": y_actuel},
             {"cle": "pairs", "nom": "Pairs", "valeur": None if s_pairs is None else round(s_pairs), "poids": w_pairs,
              "detail": (f"P25 + α × (P75 − P25), {pairs['count']} pairs" if s_pairs is not None
                         else PERIMETRES["sans_pairs"].format(config["pairs_minimum"])),
@@ -146,7 +148,7 @@ def calculer(config, alpha, band, pairs, actuel=None, predit=None, effet=None, p
         "pairs": {"niveau": niveau, "count": pairs.get("count", 0),
                   "scope": pairs.get("scope") or PERIMETRES[niveau].format(config["pairs_minimum"])},
         "grille_haut": config["grille_haut"], "sml_retire": sml_retire, "promotion": promotion,
-        "proposition": round(proposition), "final": round(final), "bornage": bornage, "hors_grille": hors_grille,
+        "max": band["Max"], "proposition": round(proposition), "final": round(final), "bornage": bornage, "hors_grille": hors_grille,
         "actuel": None if actuel is None else round(actuel),
         "augmentation": None if actuel is None else round(final - actuel),
         "augmentation_pct": None if not actuel else round((final - actuel) / actuel * 100, 1),

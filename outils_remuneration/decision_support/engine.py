@@ -657,7 +657,8 @@ class DecisionEngine:
             promotion = not (ligne.Job_Family == profile["job_family"] and ligne.Niveau == profile["niveau"])
             effet = regression.get("effet")
             return prop.calculer(self.prop, alpha, band_mad, pairs, actuel=mad(float(ligne.Fixe_Annuel_MAD)),
-                                 effet=effet, promotion=promotion)
+                                 effet=effet, promotion=promotion, y_cible=regression.get("predicted"),
+                                 y_actuel=regression.get("base"))
         return prop.calculer(self.prop, alpha, band_mad, pairs, predit=regression.get("predicted"))
 
     @staticmethod
@@ -777,8 +778,13 @@ class DecisionEngine:
         comparables = self._comparables(entite_cle, ligne.Niveau, poste, ligne.Matricule)
         # La proposition sans changement de profil (revue annuelle) : pas de saut de poste, S_ML = salaire actuel.
         band_actuelle = self._en_mad(self._reference(self.bands, {"job_family": ligne.Job_Family, "niveau": ligne.Niveau}, ["Min", "Mid", "Max"]))
+        # Ŷ actuel, pour écrire la formule de l'ancre modèle (Ŷ cible = Ŷ actuel : le profil ne change pas).
+        try:
+            y_actuel = mad(self._predire(profil)[3]["predicted"])
+        except ValueError:
+            y_actuel = None
         proposition = self._proposition(profil, {"job_family": ligne.Job_Family, "niveau": ligne.Niveau}, band_actuelle,
-                                        ligne, poste, {"effet": 0})
+                                        ligne, poste, {"effet": 0, "predicted": y_actuel, "base": y_actuel})
         return {"proposition": proposition, "matricule": key(ligne.Matricule), "nom": nom or None,
                 "entite": None if pd.isna(entite) else str(entite), "profile": profil,
                 "salary": mad(salaire), "mid": mad(mid), "compa": round(salaire / mid, 2) if mid else None,
