@@ -1,3 +1,108 @@
+# Les fichiers à préparer
+
+Cette partie dit quels fichiers déposer dans le dossier `input/`, et ce que doit contenir chaque colonne, pour que la détection des anomalies et l'aide à la décision tournent sur de vraies données.
+
+**Les cinq fichiers**
+
+| Fichier | Une ligne par… | À quoi il sert | Obligatoire ? |
+| --- | --- | --- | --- |
+| `employes.xlsx` | salarié | tout : la détection, l'exploration, l'aide à la décision | oui |
+| `bands.xlsx` | métier + niveau | la grille interne (Min, Mid, Max) de chaque poste | oui |
+| `market.xlsx` | métier + niveau | la médiane du marché de chaque poste | oui |
+| `taux_bonus.xlsx` | niveau | le bonus cible, dans l'aide à la décision | non : sans lui, le bonus s'affiche « Non disponible » |
+| `bareme_iv_fr.xlsx` | code poste | l'IV et le FR prévus par le barème, dans l'aide à la décision | non : sans lui, l'IV et le FR valent 0 quand le fichier des salariés ne les donne pas |
+
+**Les règles communes**
+
+- Les fichiers sont des classeurs Excel (`.xlsx`) aux noms exacts ci-dessus. Seule la première feuille est lue.
+- La première ligne donne les noms des colonnes, écrits exactement comme dans les tableaux ci-dessous, majuscules et tirets bas compris. L'ordre des colonnes n'a pas d'importance, et une colonne en plus est simplement ignorée.
+- Les montants, âges, anciennetés et notes sont saisis comme des nombres, pas comme du texte (attention aux nombres collés depuis un autre logiciel, qu'Excel cale à gauche).
+- **Unités** : le salaire, la grille et le marché sont en **milliers de dirhams par an** (kMAD : `128.73` = 128 730 MAD par an). L'IV et le FR sont en **dirhams par mois** (MAD : `2000` = 2 000 MAD par mois).
+- **Les clés qui relient les fichiers** doivent s'écrire de la même façon partout, sinon le lien ne se fait pas :
+  - `Job_Family` + `Niveau` relient chaque salarié à sa grille (`bands.xlsx`) et à son marché (`market.xlsx`). Un salarié dont le métier + niveau manque dans la grille reste dans l'analyse, mais sans fourchette ni proposition salariale. Les espaces autour du métier sont retirés, pas les autres différences (`Retail Banking` ≠ `RETAIL BANKING`) ;
+  - `Code_Poste` relie chaque salarié au barème de l'IV et du FR ;
+  - `Niveau` relie chaque salarié à son taux de bonus.
+- En cas de doublon, la première ligne est gardée : même matricule deux fois dans `employes.xlsx`, même métier + niveau deux fois dans la grille ou le marché, même code poste deux fois dans le barème.
+- Une information qu'on n'a pas se laisse **vide** : n'écrire ni 0 ni une valeur au hasard. Le projet la signale au lieu d'inventer une valeur.
+
+**Attention** : les fichiers de `input/` qui sont sur GitHub sont fictifs. Le dossier n'est pas protégé : un fichier de vraies données déposé à leur place partirait sur GitHub au prochain commit qui l'inclut. Avec de vraies données, ne jamais commiter `input/`. Pour voir à quoi ressemble un fichier bien rempli, ouvrir les fichiers fictifs fournis avec le projet (voir « Déposer les fichiers d'entrée », plus bas).
+
+## `employes.xlsx` : les salariés
+
+Les colonnes **indispensables** sont en gras : sans elles, la détection s'arrête. Les autres améliorent les résultats ; une colonne absente est laissée de côté (le salaire prédit, par exemple, se calcule alors sans elle).
+
+| Colonne | Ce qu'elle contient | Exemple | Ce qui s'en sert |
+| --- | --- | --- | --- |
+| **`Matricule`** | identifiant unique du salarié | `Mat00001` | partout : c'est par lui qu'on retrouve un salarié |
+| `Nom` | nom de famille | `ALAOUI` | affichage (détection, recherche dans l'aide à la décision) |
+| `Prenom` | prénom (sans accent dans le nom de colonne) | `Salma` | affichage, après le nom |
+| `Entite_N1` | pôle | `Pole 3` | comparables et pairs de la proposition salariale |
+| `Entite_N2` | entité dans le pôle | `P3-E05` | comparables et pairs de la proposition salariale |
+| `Entite_N3` | service dans l'entité | `P3-E05-S1` | comparables de l'aide à la décision (l'entité la plus fine fournie est utilisée ; `Entite_N4` est aussi lue si elle existe) |
+| **`Job_Family`** | métier, écrit comme dans `bands.xlsx` et `market.xlsx` | `RETAIL BANKING` | lien avec la grille et le marché, groupes de collègues |
+| `Job_Title` | intitulé du poste | `Chargé de clientèle` | comparables, quand `Code_Poste` manque |
+| `Code_Poste` | code du poste, écrit comme dans `bareme_iv_fr.xlsx` | `AWB0001389` | comparables (même poste), barème de l'IV et du FR |
+| **`Niveau`** | niveau du poste, en nombre, écrit comme dans les autres fichiers | `5` | lien avec la grille, le marché et le taux de bonus ; groupes de collègues ; salaire prédit |
+| **`Fixe_Annuel_MAD`** | salaire fixe annuel brut, **en kMAD** | `238.34` (= 238 340 MAD) | tout : c'est le salaire analysé |
+| `FR_Mensuel` | frais de représentation payés chaque mois, en MAD | `2000` | aide à la décision ; vide = repris du barème du code poste, sinon 0 |
+| `IV_Mensuel` | indemnité variable payée chaque mois, en MAD | `3000` | aide à la décision ; vide = repris du barème du code poste, sinon 0 |
+| `Age` | âge, en années | `28` | salaire prédit (avec l'ancienneté, il donne l'âge à l'embauche) |
+| **`Anciennete`** | ancienneté dans la banque, en années | `8` | groupes de collègues d'ancienneté proche, salaire prédit |
+| `Sexe` | `F` ou `M`, exactement | `F` | écarts femmes / hommes |
+| `Competence_N1` | note de compétences de l'année précédente, **nombre de 1 à 5** (une virgule est acceptée) | `4` | salaire prédit, coefficient α de la proposition salariale |
+| `Performance_N1` | performance de l'année précédente, un de ces cinq libellés exactement : `Très en dessous`, `Proche de l'objectif`, `A l'objectif`, `Supérieur à l'objectif`, `Très au-delà` | `A l'objectif` | salaire prédit, coefficient α ; un autre texte compte comme « inconnue » et il est signalé |
+| `Positionnement_9BOX` | positionnement 9-Box, un de ces six libellés : `Hauts Potentiels`, `Talents`, `Performers`, `A repositionner`, `A développer`, `Décisions requises` | `Talents` | affichage ; lu tel quel, jamais recalculé |
+| `Hot_job` | tension du métier sur le marché : `0` (faible), `1` ou `2` (forte) ; la même valeur pour tous les salariés d'un même poste | `2` | salaire prédit |
+| `Niveau_Etude_Max` | niveau d'études le plus élevé : `BAC MAX` (le bac ou moins), `BAC+1` à `BAC+7` (BAC+6 compte comme BAC+5 ; doctorat et expertise comptable = BAC+7). Un niveau qu'on ne connaît pas s'écrit `NON DETERMINE` ou reste vide | `BAC+5` | salaire prédit, affichage ; vient du notebook de fiabilisation des diplômes |
+| `Cat_Ecole_Max` | type de ce diplôme | `DIPLOME D'INGENIEUR` | affichage seulement |
+
+Quelques précisions :
+
+- **Le diplôme** : les noms de colonnes du notebook de fiabilisation des diplômes (`niveau_max`, `categorie_diplome_max`) sont aussi acceptés, quelles que soient les majuscules. Les anciens noms de niveaux sont encore lus : `SECONDAIRE` et `BAC` valent `BAC MAX`, `EXPERTISE COMPTABLE` vaut `BAC+7`. Au lancement, le terminal dit pour combien de salariés le niveau d'études est connu, et liste les textes qu'il n'a pas reconnus.
+- **La compétence et la performance dans l'aide à la décision** : une note vide, à 0 ou illisible y compte comme 3 (« Conforme aux attentes » pour la compétence, « A l'objectif » pour la performance) ; la détection, elle, la laisse vide. L'aide à la décision accepte aussi les libellés de compétence (`Très insuffisant`, `Proche des attentes`, `Conforme aux attentes`, `Supérieur aux attentes`, `Exceptionnel`), mais la détection ne lit que des nombres : mieux vaut donner la note.
+- Les colonnes `Pays`, `FTE`, `Devise` et `Date_Effet_Paie` peuvent être présentes : elles ne servent à aucun calcul et sont simplement recopiées dans les résultats. Tous les montants doivent être dans la même devise (MAD).
+
+## `bands.xlsx` : la grille interne
+
+| Colonne | Ce qu'elle contient | Exemple |
+| --- | --- | --- |
+| `Job_Family` | métier, écrit comme dans `employes.xlsx` | `RETAIL BANKING` |
+| `Niveau` | niveau, écrit comme dans `employes.xlsx` | `5` |
+| `Min` | bas de la grille, en kMAD par an | `313.45` |
+| `Mid` | milieu de la grille, en kMAD par an | `467.83` |
+| `Max` | haut de la grille, en kMAD par an | `622.21` |
+
+Toutes les colonnes sont indispensables. Il faut `Min` ≤ `Mid` ≤ `Max`. `Pays` et `Devise` peuvent rester : elles ne sont pas lues.
+
+## `market.xlsx` : le marché
+
+| Colonne | Ce qu'elle contient | Exemple |
+| --- | --- | --- |
+| `Job_Family` | métier, écrit comme dans `employes.xlsx` | `RETAIL BANKING` |
+| `Niveau` | niveau, écrit comme dans `employes.xlsx` | `5` |
+| `Median` | salaire médian du marché pour ce poste, en kMAD par an | `480.85` |
+
+Toutes les colonnes sont indispensables. `P25`, `P75`, `Pays` et `Devise` peuvent rester : elles ne sont pas lues.
+
+## `taux_bonus.xlsx` : le bonus cible par niveau (facultatif)
+
+| Colonne | Ce qu'elle contient | Exemple |
+| --- | --- | --- |
+| `Niveau` | niveau, écrit comme dans `employes.xlsx` | `5` |
+| `Taux` | taux de bonus cible, **en fraction** : `0.15` pour 15 % (écrire `15` arrête l'interface avec un message, pour éviter un bonus 100 fois trop grand) | `0.15` |
+
+Le bonus cible se calcule sur le salaire annuel de référence (fixe + FR et IV annuels). Un niveau absent de la table n'a pas de bonus (« Non disponible »), ce qui n'est pas pareil que 0 %.
+
+## `bareme_iv_fr.xlsx` : l'IV et le FR par code poste (facultatif)
+
+| Colonne | Ce qu'elle contient | Exemple |
+| --- | --- | --- |
+| `Code_Poste` | code du poste, écrit comme dans `employes.xlsx` | `AWB0001799` |
+| `IV_Bareme` | indemnité variable prévue pour ce poste, en MAD par mois | `3000` |
+| `FR_Bareme` | frais de représentation prévus pour ce poste, en MAD par mois | `2000` |
+
+On n'y met que les postes qui ont un barème. Un poste absent n'a ni IV ni FR (0, « non régi par un barème indemnitaire »). Le barème ne sert que si `FR_Mensuel` ou `IV_Mensuel` est vide dans `employes.xlsx` : un montant du fichier des salariés passe toujours avant.
+
 # Chronologie du projet
 
 Le projet repart du code d'origine et le réécrit fichier par fichier.
@@ -178,16 +283,18 @@ Quand `(.venv)` s'affiche au début de la ligne, l'environnement est actif. Dans
 
 ## 2. Déposer les fichiers d'entrée
 
-Les trois fichiers vont dans `input/`, avec exactement ces noms :
+Les fichiers vont dans `input/`, avec exactement ces noms (les deux derniers sont facultatifs) :
 
 ```text
 input/
 ├── employes.xlsx  les salariés : une ligne par salarié
 ├── bands.xlsx     la grille interne : une ligne par métier + niveau
-└── market.xlsx    le marché : une ligne par métier + niveau
+├── market.xlsx    le marché : une ligne par métier + niveau
+├── taux_bonus.xlsx    le taux de bonus cible : une ligne par niveau
+└── bareme_iv_fr.xlsx  le barème de l'IV et du FR : une ligne par code poste
 ```
 
-Le dossier `input/` n'est pas envoyé sur GitHub (il est dans `.gitignore`) : de vraies données salariales n'y partent jamais. Pour essayer le projet sans données réelles, fabriquer d'abord trois fichiers fictifs (10 000 salariés, dont quelques anomalies volontaires : salaires sous la grille ou très bas, matricules en double ; plus quelques salaires au-dessus de la grille, qui ne sont pas des anomalies et ne doivent pas remonter) :
+Les fichiers de `input/` qui sont sur GitHub sont fictifs ; de vraies données ne doivent jamais y être commitées (voir « Les fichiers à préparer »). Pour essayer le projet sans données réelles, fabriquer d'abord trois fichiers fictifs (10 000 salariés, dont quelques anomalies volontaires : salaires sous la grille ou très bas, matricules en double ; plus quelques salaires au-dessus de la grille, qui ne sont pas des anomalies et ne doivent pas remonter) :
 
 ```powershell
 python src/generate_sources_anomalies.py
@@ -197,53 +304,7 @@ Pour analyser de vraies données, déposer vos trois fichiers à la place. Le g�
 
 Le dossier `input/anomalies/` contient un deuxième jeu fictif, fait pour s'entraîner dans les notebooks : les mêmes trois fichiers, mais plus proches d'un vrai fichier. Le salaire y suit le profil (ancienneté, performance, compétence, Hot job, diplôme, marché), les grilles n'ont pas toutes la même forme, le marché est décalé par rapport à la grille, et environ un salarié sur dix porte une anomalie ou une incohérence (salaire sous le Min, sous-payé pour son profil, salaire à 0 ou dans une autre unité, âge impossible, matricule en double, métier sans grille, grille dans le désordre…). Le fichier `anomalies_injectees.xlsx` est le corrigé : il dit qui est touché et ce qui a été changé. Le programme de détection ne lit pas ce dossier : il s'arrête sur ces fichiers, à cause des salaires écrits en texte.
 
-Format des fichiers :
-
-- ce sont des classeurs Excel (`.xlsx`), dont seule la première feuille est lue ;
-- la première ligne donne les noms des colonnes, écrits exactement comme ci-dessous (l'ordre des colonnes n'a pas d'importance) ;
-- les salaires, âges et notes sont saisis comme des nombres, pas comme du texte ;
-- le métier (`Job_Family`) et le niveau (`Niveau`) s'écrivent de la même façon dans les trois fichiers : c'est grâce à eux que chaque salarié retrouve sa grille et son marché. Un salarié dont le métier + niveau manque dans la grille reste dans l'analyse, mais sans fourchette.
-
-Pour voir à quoi un fichier doit ressembler, ouvrir un des fichiers fictifs avec Excel.
-
-**`employes.xlsx`**
-
-| Colonne | Contenu | Exemple |
-| --- | --- | --- |
-| `Matricule` | identifiant du salarié (en cas de doublon, la première ligne est gardée) | `Mat00001` |
-| `Nom` | nom (peut rester vide) | |
-| `Entite_N1` | pôle | `Pole 3` |
-| `Entite_N2` | entité dans le pôle | `P3-E05` |
-| `Entite_N3` | facultatif : service dans l'entité, lu par l'aide à la décision pour les comparables | `P3-E05-S1` |
-| `Job_Family` | métier | `RETAIL BANKING` |
-| `Job_Title` | poste | `JT1389` |
-| `Code_Poste` | facultatif : code du poste, lu par l'aide à la décision pour les comparables et le barème du FR et de l'IV | `AWB0001389` |
-| `Niveau` | niveau | `5` |
-| `Niveau_Etude_Max` | facultatif : niveau d'études le plus élevé (voir plus bas) | `BAC+5` |
-| `Cat_Ecole_Max` | facultatif : catégorie de ce diplôme | `DIPLOME D'INGENIEUR` |
-| `Fixe_Annuel_MAD` | salaire fixe annuel, en kMAD | `238.34` |
-| `Age` | âge, en années | `28` |
-| `Anciennete` | ancienneté, en années | `8` |
-| `Sexe` | `F` ou `M` (exactement) | `F` |
-| `Competence_N1` | note de compétences de l'année précédente | `4.09` |
-| `Performance_N1` | performance de l'année précédente : `Très en dessous`, `Proche de l'objectif`, `A l'objectif`, `Supérieur à l'objectif` ou `Très au-delà` | `A l'objectif` |
-| `Positionnement_9BOX` | positionnement 9-Box, lu tel quel (jamais recalculé) : `Hauts Potentiels`, `Talents`, `Performers`, `A repositionner`, `A développer` ou `Décisions requises` | `Talents` |
-| `Hot_job` | tension du métier sur le marché, de 0 (faible) à 2 (forte) ; la même valeur pour tous les salariés d'un poste | `2` |
-
-Les colonnes `Pays`, `FTE`, `Devise` et `Date_Effet_Paie` du fichier fourni ne servent à aucun calcul : elles sont simplement recopiées dans les résultats.
-
-**`bands.xlsx`** : `Job_Family`, `Niveau`, puis `Min`, `Mid` (milieu) et `Max` de la grille, en kMAD.
-
-**`market.xlsx`** : `Job_Family`, `Niveau`, puis `Median`, la médiane du marché, en kMAD. Les colonnes `P25` et `P75` du fichier fourni ne servent pas.
-
-**Le diplôme, dans `employes.xlsx`** (facultatif) : deux colonnes de plus sur la ligne de chaque salarié, avec son diplôme le plus élevé. Les noms de colonnes du notebook de fiabilisation des diplômes (`niveau_max`, `categorie_diplome_max`) sont aussi acceptés, quelles que soient les majuscules.
-
-| Colonne | Contenu | Exemple |
-| --- | --- | --- |
-| `Niveau_Etude_Max` | niveau d'études le plus élevé : `BAC MAX` (le bac ou moins), `BAC+1` à `BAC+7` (les espaces et les majuscules ne comptent pas) ; les anciens noms sont encore lus : `SECONDAIRE` et `BAC` valent `BAC MAX`, `EXPERTISE COMPTABLE` vaut `BAC+7` ; tout autre texte (`NON DETERMINE`, par exemple) compte comme « niveau inconnu », et le terminal liste ceux qu'il n'a pas reconnus, hors `NON DETERMINE` | `BAC+5` |
-| `Cat_Ecole_Max` | catégorie de ce diplôme | `DIPLOME D'INGENIEUR` |
-
-Les deux colonnes sont recopiées dans les résultats, juste après le niveau du poste, avec deux colonnes calculées : `Rang_Etude_Max`, le rang du niveau d'études, de 1 (`BAC MAX`, le bac ou moins) à 7 (BAC+7, doctorat et expertise comptable ; BAC+6 compte comme BAC+5), pour trier dans le bon ordre ; et `Tranche_Etude`, la tranche du diplôme (`BAC+2 ou moins`, `BAC+3 ou BAC+4`, `BAC+5 et plus`). Le niveau d'études, son rang et la catégorie sont aussi dans la liste des salariés du tableau de bord. Ces colonnes ne changent ni les scores ni les priorités. Sans elles, tout se passe comme avant, et les colonnes restent vides. Au lancement, le terminal dit pour combien de salariés le niveau d'études est connu, ou que les colonnes du diplôme manquent.
+Ce que doivent contenir les fichiers, colonne par colonne : voir **« Les fichiers à préparer »**, tout en haut de cette page.
 
 ## 3. Tout lancer d'un coup
 
