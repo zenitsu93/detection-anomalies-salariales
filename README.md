@@ -4,63 +4,63 @@ Cinq fichiers Excel, à déposer dans `input/` avec exactement ces noms. Les nom
 
 ## `employes.xlsx` : une ligne par salarié
 
-| Colonne | Contenu | Exemple |
-| --- | --- | --- |
-| **`Matricule`** | identifiant unique du salarié | `Mat00001` |
-| `Nom` | nom | `ALAOUI` |
-| `Prenom` | prénom | `Salma` |
-| `Entite_N1` | pôle | `Pole 3` |
-| `Entite_N2` | entité dans le pôle | `P3-E05` |
-| `Entite_N3` | service dans l'entité | `P3-E05-S1` |
-| **`Job_Family`** | métier, écrit comme dans `bands.xlsx` et `market.xlsx` | `RETAIL BANKING` |
-| `Job_Title` | intitulé du poste | `Chargé de clientèle` |
-| `Code_Poste` | code du poste, écrit comme dans `bareme_iv_fr.xlsx` | `AWB0001389` |
-| **`Niveau`** | niveau du poste, en nombre | `5` |
-| **`Fixe_Annuel_MAD`** | salaire fixe annuel brut, en milliers de MAD | `238.34` |
-| `FR_Mensuel` | frais de représentation par mois, en MAD (vide : repris du barème) | `2000` |
-| `IV_Mensuel` | indemnité variable par mois, en MAD (vide : reprise du barème) | `3000` |
-| `Age` | âge, en années | `28` |
-| **`Anciennete`** | ancienneté, en années | `8` |
-| `Sexe` | `F` ou `M` | `F` |
-| `Competence_N1` | note de compétences de l'année précédente, nombre de 1 à 5 | `4` |
-| `Performance_N1` | `Très en dessous`, `Proche de l'objectif`, `A l'objectif`, `Supérieur à l'objectif` ou `Très au-delà` | `A l'objectif` |
-| `Positionnement_9BOX` | `Hauts Potentiels`, `Talents`, `Performers`, `A repositionner`, `A développer` ou `Décisions requises` | `Talents` |
-| `Hot_job` | tension du métier sur le marché, de `0` (faible) à `2` (forte) | `2` |
-| `Niveau_Etude_Max` | niveau d'études le plus élevé : `BAC MAX`, `BAC+1` à `BAC+7`, ou `NON DETERMINE` | `BAC+5` |
-| `Cat_Ecole_Max` | type de ce diplôme | `DIPLOME D'INGENIEUR` |
+| Colonne | Contenu |
+| --- | --- |
+| **`Matricule`** | identifiant unique du salarié |
+| `Nom` | nom |
+| `Prenom` | prénom |
+| `Entite_N1` | pôle |
+| `Entite_N2` | entité dans le pôle |
+| `Entite_N3` | service dans l'entité |
+| **`Job_Family`** | métier, écrit comme dans `bands.xlsx` et `market.xlsx` |
+| `Job_Title` | intitulé du poste |
+| `Code_Poste` | code du poste, écrit comme dans `bareme_iv_fr.xlsx` |
+| **`Niveau`** | niveau du poste, en nombre |
+| **`Fixe_Annuel_MAD`** | salaire fixe annuel brut, en milliers de MAD |
+| `FR_Mensuel` | frais de représentation par mois, en MAD (vide : repris du barème) |
+| `IV_Mensuel` | indemnité variable par mois, en MAD (vide : reprise du barème) |
+| `Age` | âge, en années |
+| **`Anciennete`** | ancienneté, en années |
+| `Sexe` | `F` ou `M` |
+| `Competence_N1` | note de compétences de l'année précédente, nombre de 1 à 5 |
+| `Performance_N1` | `Très en dessous`, `Proche de l'objectif`, `A l'objectif`, `Supérieur à l'objectif` ou `Très au-delà` |
+| `Positionnement_9BOX` | `Hauts Potentiels`, `Talents`, `Performers`, `A repositionner`, `A développer` ou `Décisions requises` |
+| `Hot_job` | tension du métier sur le marché, de `0` (faible) à `2` (forte) |
+| `Niveau_Etude_Max` | niveau d'études le plus élevé : `BAC MAX`, `BAC+1` à `BAC+7`, ou `NON DETERMINE` |
+| `Cat_Ecole_Max` | type de ce diplôme |
 
 ## `bands.xlsx` : la grille, une ligne par métier + niveau
 
-| Colonne | Contenu | Exemple |
-| --- | --- | --- |
-| **`Job_Family`** | métier | `RETAIL BANKING` |
-| **`Niveau`** | niveau | `5` |
-| **`Min`** | bas de la grille, en milliers de MAD par an | `313.45` |
-| **`Mid`** | milieu de la grille, en milliers de MAD par an | `467.83` |
-| **`Max`** | haut de la grille, en milliers de MAD par an | `622.21` |
+| Colonne | Contenu |
+| --- | --- |
+| **`Job_Family`** | métier |
+| **`Niveau`** | niveau |
+| **`Min`** | bas de la grille, en milliers de MAD par an |
+| **`Mid`** | milieu de la grille, en milliers de MAD par an |
+| **`Max`** | haut de la grille, en milliers de MAD par an |
 
 ## `market.xlsx` : le marché, une ligne par métier + niveau
 
-| Colonne | Contenu | Exemple |
-| --- | --- | --- |
-| **`Job_Family`** | métier | `RETAIL BANKING` |
-| **`Niveau`** | niveau | `5` |
-| **`Median`** | salaire médian du marché, en milliers de MAD par an | `480.85` |
+| Colonne | Contenu |
+| --- | --- |
+| **`Job_Family`** | métier |
+| **`Niveau`** | niveau |
+| **`Median`** | salaire médian du marché, en milliers de MAD par an |
 
 ## `taux_bonus.xlsx` : le bonus cible, une ligne par niveau (facultatif)
 
-| Colonne | Contenu | Exemple |
-| --- | --- | --- |
-| **`Niveau`** | niveau | `5` |
-| **`Taux`** | taux de bonus cible, en fraction (`0.15` = 15 %) | `0.15` |
+| Colonne | Contenu |
+| --- | --- |
+| **`Niveau`** | niveau |
+| **`Taux`** | taux de bonus cible, en fraction (`0.15` = 15 %) |
 
 ## `bareme_iv_fr.xlsx` : le barème de l'IV et du FR, une ligne par code poste (facultatif)
 
-| Colonne | Contenu | Exemple |
-| --- | --- | --- |
-| **`Code_Poste`** | code du poste | `AWB0001799` |
-| **`IV_Bareme`** | indemnité variable prévue, en MAD par mois | `3000` |
-| **`FR_Bareme`** | frais de représentation prévus, en MAD par mois | `2000` |
+| Colonne | Contenu |
+| --- | --- |
+| **`Code_Poste`** | code du poste |
+| **`IV_Bareme`** | indemnité variable prévue, en MAD par mois |
+| **`FR_Bareme`** | frais de représentation prévus, en MAD par mois |
 
 # Chronologie du projet
 
@@ -218,7 +218,7 @@ Le projet repart du code d'origine et le réécrit fichier par fichier.
 | [`ecd2f4f`](https://github.com/zenitsu93/detection-anomalies-salariales/commit/ecd2f4ffd89fc0f06852321d971c207127851252) | Harmoniser les graphes grille et comparables, page nouveau collaborateur (#3) | `decision_support/` : 03/12. Une figure à deux lignes sur la même échelle (grille du poste, puis comparables avec la fourchette de négociation). Montants annuels en tableau (bonus et package retirés), FR et IV « non régi par un barème indemnitaire » sans barème, plus de seuil de confidentialité. Nouveau collaborateur : montants à gauche, figure à droite. |
 | [`1618dfa`](https://github.com/zenitsu93/detection-anomalies-salariales/commit/1618dfa13137e5582852308a8d1f603b5966235c) | La situation cible devient la proposition salariale, pairs paramétrables (#5) | `decision_support/`, `config/proposition.yaml` : 04/12. La proposition (calcul ajouté par 6143bb1) mélange trois ancres, modèle, pairs et grille, avec α tiré de la compétence et de la performance N-1, puis elle est bornée entre le salaire actuel et le Max de la grille. Les réglages se calibrent avec les RH dans le fichier YAML. En cas de changement d'entité, les pairs sont ceux de l'entité d'accueil (e82cc85). |
 | [`95cdd60`](https://github.com/zenitsu93/detection-anomalies-salariales/commit/95cdd605f7fadd614ae53baffe7f41c6bd7b48e2) | feat: le générateur écrit le prénom, et la détection l'affiche après le nom | `src/` : 03/12. Tout le monde s'appelle « Nom Prenom » dans le jeu fictif (colonne ajoutée aux fichiers par 59ac334). |
-| [`907b5fa`](https://github.com/zenitsu93/detection-anomalies-salariales/commit/907b5fac6414806f685c6e2ac1cc5c2bb1b35248) | docs: décrire les fichiers d'entrée colonne par colonne, en tête du README | `README.md` : 07/12. Une partie « Les fichiers à préparer » ouvre la page : pour chacun des cinq fichiers de `input/`, la liste de ses colonnes, avec leur contenu et un exemple, pour préparer de vraies données. Le même jour, dans l'aide à la décision, le calcul du salaire final est écrit avec des mots courants (ef7b32b) et la figure donne l'écart VR, l'écart au Mid en pourcentage, au lieu du compa-ratio (f0a75c3). |
+| [`907b5fa`](https://github.com/zenitsu93/detection-anomalies-salariales/commit/907b5fac6414806f685c6e2ac1cc5c2bb1b35248) | docs: décrire les fichiers d'entrée colonne par colonne, en tête du README | `README.md` : 07/12. Une partie « Les fichiers à préparer » ouvre la page : pour chacun des cinq fichiers de `input/`, la liste de ses colonnes et leur contenu, pour préparer de vraies données. Le même jour, dans l'aide à la décision, le calcul du salaire final est écrit avec des mots courants (ef7b32b) et la figure donne l'écart VR, l'écart au Mid en pourcentage, au lieu du compa-ratio (f0a75c3). |
 
 # Lancer le projet
 
