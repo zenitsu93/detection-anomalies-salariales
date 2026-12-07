@@ -480,7 +480,7 @@ async function majCible() {
 // Ligne par ligne : le coefficient α (lu dans la matrice ou le barème de config/proposition.yaml), puis les ancrages
 // avec leur formule écrite avec les vrais chiffres (Salaire ML, Salaire Pairs, Salaire Grille, Historique dossiers en
 // cours), puis le calcul complet de S_Proposition et de S_Final, et le salaire proposé. Les mots sont ceux de
-// l'utilisateur (Fixe_Annuel_MAD, Ŷ cible, P25, P75, Min, Mid). Exemple (Mat00015) : α 0,625, ML 187 030, Pairs
+// l'utilisateur (Ŷ cible, P25, P75, Min, Mid). Exemple (Mat00015) : α 0,625, ML 187 030, Pairs
 // 234 534, Grille 186 589 -> 0,40 × 187 030 + 0,40 × 234 534 + 0,20 × 186 589 = 205 943.
 const virgule = (v, n = 3) => new Intl.NumberFormat('fr-FR', {maximumFractionDigits: n}).format(v);
 const pct = w => `${Math.round(w * 100)} %`;
@@ -517,7 +517,7 @@ function renderProposition(p) {
   let fMl;
   if (p.actuel != null) {
     const yc = ml.y_cible, ya = ml.y_actuel;
-    fMl = formule('Fixe_Annuel_MAD + max(0, Ŷ', node('sub', 'cible'), ' − Ŷ', node('sub', 'actuel'), ') = ',
+    fMl = formule('Salaire actuel + max(0, Ŷ', node('sub', 'cible'), ' − Ŷ', node('sub', 'actuel'), ') = ',
       [yc != null && ya != null ? `${mad(p.actuel)} + max(0, ${mad(yc)} − ${mad(ya)})` : `${mad(p.actuel)} + 0`]);
   } else fMl = formule('Ŷ = salaire prédit pour le profil');
   lignes.push(ligneRecu('Salaire ML', fMl, mad(ml.valeur)));
@@ -542,11 +542,14 @@ function renderProposition(p) {
   const l2 = node('p', '= ' + termes.map(x => `${x.poids.toFixed(2).replace('.', ',')} × ${mad(x.valeur)}`).join(' + '), 'recu-gris');
   const l3 = node('p', '', 'recu-gris');
   l3.append(node('span', '= ' + termes.map(x => mad(x.poids * x.valeur)).join(' + ')), node('b', '= ' + mad(p.proposition)));
+  // S_Final (demande du 07/12/2026) : une seule ligne, avec les mots courants (salaire actuel, Max de la grille) et
+  // non les noms de colonnes, puis les chiffres. Pour un nouveau collaborateur, pas de salaire actuel : seul le Max.
   const l4 = node('p', '', 'recu-total');
   const gauche = node('span', '');
   gauche.append(sous('S', 'Final'), p.actuel != null
-    ? ` = max(Fixe_Annuel_MAD, min(Max, S_Proposition)) = max(${mad(p.actuel)}, min(${mad(p.max)}, ${mad(p.proposition)}))`
-    : ` = min(Max, S_Proposition) = min(${mad(p.max)}, ${mad(p.proposition)})`);
+    ? ' = max(Salaire actuel ; min(Max de la grille ; S_Proposition))'
+      + ` = max(${mad(p.actuel)} ; min(${mad(p.max)} ; ${mad(p.proposition)}))`
+    : ` = min(Max de la grille ; S_Proposition) = min(${mad(p.max)} ; ${mad(p.proposition)})`);
   l4.append(gauche, node('span', '= ' + mad(p.final)));
   calc.append(l1, l2, l3, l4);
   if (p.bornage) calc.append(node('p', `Bornage : ${p.bornage}.`, 'recu-bornage' + (p.hors_grille ? ' hors-grille' : '')));
