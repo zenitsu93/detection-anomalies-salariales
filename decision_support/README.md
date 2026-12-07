@@ -62,7 +62,7 @@ Sous les situations, la figure a deux lignes sur **la même échelle en MAD** (c
 - **Grille du poste** : la zone de référence du Min au Max (gris), le **Mid** en trait fin, et la **fourchette habituelle du profil** en moustaches dorées autour du salaire cible ;
 - **Comparables** : la zone de référence du P25 au P75 (gris), la **médiane** en trait fin, la **fourchette de négociation** en cadre doré, et leur nombre ;
 - le **salaire cible** est un point et le **salaire actuel** un trait, sur les deux lignes, reliés par un pointillé ; leurs montants sont écrits en haut ;
-- à droite, la synthèse de chaque ligne : le **compa-ratio** (salaire ÷ Mid) et le **rang parmi les comparables** (P5 à P95, de 5 en 5, calculé avec leurs centiles ; « < P5 » ou « > P95 » au-delà), de l'actuel vers la cible ;
+- à droite, la synthèse de chaque ligne : l'**écart VR**, l'écart au Mid en pourcentage (salaire ÷ Mid − 1, soit le compa-ratio moins 1 : « −12 % » = 12 % sous le milieu de la grille) et le **rang parmi les comparables** (P5 à P95, de 5 en 5, calculé avec leurs centiles ; « < P5 » ou « > P95 » au-delà), de l'actuel vers la cible ;
 - les montants des repères s'écrivent en gras, leur nom (MIN, P75...) en petit et discret ;
 - l'échelle prend tous les montants : un salaire hors de la grille ou des comparables reste visible.
 

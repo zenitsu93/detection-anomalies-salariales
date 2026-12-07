@@ -119,7 +119,7 @@ const at = (el, name, value) => { el.style.setProperty(name, value + '%'); retur
 // - Ligne « Comparables » : la zone de référence du P25 au P75, la médiane en trait fin, et la fourchette de
 //   négociation en cadre doré.
 // Le point (salaire cible) et le trait (salaire actuel) sont sur les deux lignes, reliés par un pointillé ; leurs
-// montants s'écrivent au-dessus. À droite de chaque ligne, la synthèse : le compa-ratio (salaire ÷ Mid) et le rang
+// montants s'écrivent au-dessus. À droite de chaque ligne, la synthèse : l'écart au Mid en % (salaire ÷ Mid − 1) et le rang
 // parmi les comparables, de l'actuel vers la cible. L'échelle prend tous les montants : un salaire hors de la
 // grille reste visible, au bord.
 // band : la grille (Min, Mid, Max) ; r : la prédiction (sa fourchette low / high), ou null ; cible : le salaire
@@ -140,7 +140,6 @@ function rang(v, comp) {
   }
   return 'P95';
 }
-const ratio = v => new Intl.NumberFormat('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(v);
 // Un pas d'axe lisible (1, 2 ou 5 × 10^k) pour environ n graduations.
 function pasAxe(etendue, n = 5) {
   const brut = etendue / n, p = 10 ** Math.floor(Math.log10(brut)), m = brut / p;
@@ -201,14 +200,20 @@ function renderFigure(band, r, cible, reel, comp, nego) {
   };
   const fleche = (a, b, f) => a != null && b != null && f(a) !== f(b) ? `${f(a)} → ${f(b)}` : a != null ? f(a) : b != null ? f(b) : '';
   if (band) {
-    const compa = v => v == null || !band.Mid ? null : ratio(v / band.Mid);
+    // L'écart VR, l'écart au Mid en pourcentage (demande du 07/12/2026, nom choisi par l'utilisateur), à la place du compa-ratio : (salaire ÷ Mid − 1) × 100.
+    // Un compa-ratio de 0,88 s'écrit « −12 % » : 12 % sous le milieu de la grille.
+    const ecartMid = v => {
+      if (v == null || !band.Mid) return null;
+      const e = Math.round((v / band.Mid - 1) * 1000) / 10;
+      return (e > 0 ? '+' : e < 0 ? '−' : '') + new Intl.NumberFormat('fr-FR', {maximumFractionDigits: 1}).format(Math.abs(e)) + ' %';
+    };
     ligne(2, 'Grille du poste', 'Min · Mid · Max', piste => {
       piste.append(zone(band.Min, band.Max, 'ref'), trait(band.Mid, 'milieu'),
         repere(band.Min, 'Min', 'bas ' + bout(band.Min, true)),
         repere(band.Max, 'Max', 'bas ' + bout(band.Max, false)),
         repere(band.Mid, 'Mid', 'haut ' + centre(pos(band.Mid))));
       marqueurs(piste, true);
-    }, 'Compa-ratio', fleche(compa(reel), compa(cible), x => x));
+    }, 'Écart VR', fleche(ecartMid(reel), ecartMid(cible), x => x));
   }
   if (pairs) {
     ligne(3, 'Comparables', [pairs.scope, `${fmt(pairs.count)} ${pairs.count > 1 ? 'personnes' : 'personne'}`], piste => {
