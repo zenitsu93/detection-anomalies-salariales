@@ -713,11 +713,21 @@ class DecisionEngine:
         du bonus cible ; l'âge (facultatif), la retraite complémentaire du calcul de paie."""
         if not isinstance(payload, dict):
             raise ValueError("La simulation doit être un objet.")
-        return calcul_simple(number(payload.get("brut"), "Salaire brut annuel"),
-                             number(payload.get("fr_mensuel"), "FR mensuel", optional=True),
-                             number(payload.get("iv_mensuel"), "IV mensuel", optional=True),
-                             self._taux(payload.get("niveau")), self.paie_parametres,
-                             self._profil_paie(number(payload.get("age"), "Âge", optional=True)))
+        fr = number(payload.get("fr_mensuel"), "FR mensuel", optional=True)
+        iv = number(payload.get("iv_mensuel"), "IV mensuel", optional=True)
+        profil = self._profil_paie(number(payload.get("age"), "Âge", optional=True))
+        brut = number(payload.get("brut"), "Salaire brut annuel")
+        # Un salaire net mensuel tapé (depuis le 09/12/2026) : on cherche le brut annuel qui le donne, avec le FR et
+        # l'IV de la cible (paie.net_vers_brut, la recherche de la macro « Brut depuis net »). Ce brut remplace celui
+        # de la cible. Sans le simulateur, le calcul provisoire à l'envers : net × 12 / NET_SUR_BRUT.
+        net = number(payload.get("net_mensuel"), "Salaire net mensuel", optional=True)
+        if net is not None:
+            if self.paie_parametres is None:
+                brut = net * 12 / NET_SUR_BRUT
+            else:
+                brut = paie.net_vers_brut(self.paie_parametres, net + (fr or 0) + (iv or 0), fr, iv, profil)
+        resultat = calcul_simple(brut, fr, iv, self._taux(payload.get("niveau")), self.paie_parametres, profil)
+        return {**resultat, "net_impose": net is not None}
 
     def _noms(self, table):
         """Le nom de chaque salarié, écrit « Nom Prénom ». Pourquoi chercher plusieurs colonnes : selon le

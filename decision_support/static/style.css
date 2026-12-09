@@ -386,3 +386,4 @@ footer { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); 
 .bouton-revenir:hover { border-color: #c4c9cf; }
 .bouton-garder { color: #fff; background: var(--ok); border: 1px solid var(--ok); }
 .bouton-garder:hover { filter: brightness(1.1); }
+.badge-impose { display: inline-block; margin-left: 4px; padding: 0 7px; font-size: 11px; line-height: 16px; color: var(--faint); border: 1px dashed var(--faint); border-radius: 9px; }
