@@ -717,15 +717,17 @@ class DecisionEngine:
         iv = number(payload.get("iv_mensuel"), "IV mensuel", optional=True)
         profil = self._profil_paie(number(payload.get("age"), "Âge", optional=True))
         brut = number(payload.get("brut"), "Salaire brut annuel")
-        # Un salaire net mensuel tapé (depuis le 09/12/2026) : on cherche le brut annuel qui le donne, avec le FR et
-        # l'IV de la cible (paie.net_vers_brut, la recherche de la macro « Brut depuis net »). Ce brut remplace celui
-        # de la cible. Sans le simulateur, le calcul provisoire à l'envers : net × 12 / NET_SUR_BRUT.
-        net = number(payload.get("net_mensuel"), "Salaire net mensuel", optional=True)
+        # Un salaire net mensuel global tapé (net + FR + IV, depuis le 09/12/2026) : on cherche le brut annuel qui le
+        # donne, avec le FR et l'IV de la cible (paie.net_vers_brut, la recherche de la macro « Brut depuis net »).
+        # Ce brut remplace celui de la cible. Sans le simulateur, à l'envers : (global − FR − IV) × 12 / NET_SUR_BRUT.
+        net = number(payload.get("net_global"), "Salaire net mensuel global", optional=True)
         if net is not None:
+            if net <= (fr or 0) + (iv or 0):
+                raise ValueError("Le net global doit dépasser le FR et l'IV mensuels.")
             if self.paie_parametres is None:
-                brut = net * 12 / NET_SUR_BRUT
+                brut = (net - (fr or 0) - (iv or 0)) * 12 / NET_SUR_BRUT
             else:
-                brut = paie.net_vers_brut(self.paie_parametres, net + (fr or 0) + (iv or 0), fr, iv, profil)
+                brut = paie.net_vers_brut(self.paie_parametres, net, fr, iv, profil)
         resultat = calcul_simple(brut, fr, iv, self._taux(payload.get("niveau")), self.paie_parametres, profil)
         return {**resultat, "net_impose": net is not None}
 
