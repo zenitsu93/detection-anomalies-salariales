@@ -130,6 +130,6 @@ Le salaire prédit est ce que le modèle attend pour un tel profil, d'après les
 
 L'application écoute uniquement sur l'ordinateur local. Elle n'est pas un service multi-utilisateur déployé.
 
-### Taper un salaire net (depuis le 09/12/2026)
+### Taper un salaire net global (depuis le 09/12/2026)
 
-La ligne « Salaire net mensuel » de la situation cible est une case. On y tape un net, et le brut annuel se recalcule pour donner ce net, avec le FR et l'IV de la cible (`paie.net_vers_brut`, la même recherche que la macro « Brut depuis net » du simulateur). Le changement passe par le même avant / après : « Revenir à avant » ou « Garder ce changement ». Un net gardé reste imposé (« imposé, le brut suit ») tant que la case n'est pas vidée.
+La ligne « Salaire net mensuel global » (net + FR + IV mensuels) de la situation cible est une case. On y tape un net global, et le brut annuel se recalcule pour le donner, avec le FR et l'IV de la cible (`paie.net_vers_brut`, la même recherche que la macro « Brut depuis net » du simulateur). La ligne « Salaire net mensuel » n'est plus affichée : le net global suffit. Le changement passe par le même avant / après : « Revenir à avant » ou « Garder ce changement ». Un net global gardé reste imposé (« imposé, le brut suit ») tant que la case n'est pas vidée : changer le FR ou l'IV fait alors bouger le brut.

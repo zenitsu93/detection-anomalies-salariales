@@ -324,7 +324,9 @@ function renderFlag(r) {
 const LIGNES = [['brut', 'Salaire brut annuel'], ['fr_annuel', 'FR annuel'], ['iv_annuel', 'IV annuel'],
   ['reference', 'Salaire annuel de référence'],
   ['cotisations_mensuelles', 'Cotisations salariales mensuelles'], ['ir_mensuel', 'IR mensuel'],
-  ['net_mensuel', 'Salaire net mensuel'], ['net_global', 'Salaire net mensuel global'],
+  // Plus de ligne « Salaire net mensuel » (retirée le 09/12/2026 à la demande de l'utilisateur) : le net global
+  // (net + FR + IV) suffit, et c'est lui qu'on modifie.
+  ['net_global', 'Salaire net mensuel global'],
   ['cout_employeur', 'Coût employeur annuel']];
 // La situation cible : les cellules de montant (pour les remplir) et les deux cases FR / IV mensuels.
 let cellules = {}, cibleSim = null, revisionCible = 0;
@@ -363,20 +365,22 @@ function caseAnnuelle(cle, nom) {
   entree.addEventListener('change', majCible);
   return entree;
 }
-// La case du salaire net mensuel (depuis le 09/12/2026) : elle montre le net calculé. On y tape un net, et le
+// La case du salaire net mensuel global (net + FR + IV, depuis le 09/12/2026 ; d'abord le net mensuel, remplacé
+// le même jour à la demande de l'utilisateur) : elle montre le net global calculé. On y tape un net global, et le
 // serveur cherche le brut annuel qui le donne (paie.net_vers_brut, comme la macro « Brut depuis net » du
-// simulateur), avec le FR et l'IV de la cible. Une case vidée rend la main au brut proposé.
+// simulateur), avec le FR et l'IV de la cible. Une case vidée rend la
+// main au brut proposé.
 // netForce : le net tapé (null = le net se calcule depuis le brut).
 let netForce = null;
 function caseNet(nom) {
   const entree = document.createElement('input');
-  Object.assign(entree, {type: 'number', min: 0, step: 1, id: 'cible-net_mensuel', placeholder: 'calculé'});
+  Object.assign(entree, {type: 'number', min: 0, step: 1, id: 'cible-net_global', placeholder: 'calculé'});
   entree.setAttribute('aria-label', nom + ', en MAD');
-  entree.title = 'Tape un net : le brut se recalcule. Vide la case pour revenir au brut proposé.';
+  entree.title = 'Tape un net global : le brut se recalcule. Vide la case pour revenir au brut proposé.';
   entree.addEventListener('change', () => {
     const v = entree.value === '' ? null : Number(entree.value);
     // Le même net que celui déjà calculé ne force rien.
-    netForce = v != null && netForce == null && cibleSim && v === cibleSim.net_mensuel ? null : v;
+    netForce = v != null && netForce == null && cibleSim && v === cibleSim.net_global ? null : v;
     majCible();
   });
   return entree;
@@ -406,8 +410,7 @@ const TUILES = [
   {cle: 'reference', nom: 'Salaire annuel de référence', note: 'Brut + FR et IV annuels'},
   {cle: 'cotisations_mensuelles', nom: 'Cotisations salariales mensuelles', note: 'CNSS, mutuelle, CIMR, assurances'},
   {cle: 'ir_mensuel', nom: 'IR mensuel', note: 'Barème de l’année du simulateur'},
-  {cle: 'net_mensuel', nom: 'Salaire net mensuel', note: 'Brut − cotisations − IR. Tape un net : le brut suit', net: true},
-  {cle: 'net_global', nom: 'Salaire net mensuel global', note: 'Net + FR et IV mensuels'},
+  {cle: 'net_global', nom: 'Salaire net mensuel global', note: 'Brut − cotisations − IR, + FR et IV mensuels. Tape un montant : le brut suit', net: true},
   {cle: 'cout_employeur', nom: 'Coût employeur annuel', note: 'Brut + FR + IV + charges patronales'}];
 function construireTuiles() {
   cellules = {};
@@ -447,7 +450,7 @@ function construireCible() {
     const tr = document.createElement('tr'), td = document.createElement('td');
     tr.className = 'ligne-' + cle;
     const entree = cle === 'fr_annuel' || cle === 'iv_annuel' ? caseAnnuelle(cle, nom + ' de la situation cible')
-      : cle === 'net_mensuel' ? caseNet(nom + ' de la situation cible') : null;
+      : cle === 'net_global' ? caseNet(nom + ' de la situation cible') : null;
     const delta = node('small', '', 'delta'), montant = node('span', '', 'montant');
     // L'écart (ou « Actuel : ... » pour une case) s'écrit devant le montant, sur la même ligne.
     td.append(delta, entree || montant);
@@ -469,12 +472,12 @@ const CASES = ['fr_annuel', 'iv_annuel'];
 // le nouveau, et une barre sous le tableau propose « Revenir à avant » ou « Garder ce changement ». « Avant »,
 // c'est la dernière version gardée (au départ : les cases telles qu'elles s'affichent). Garder : la version
 // tapée devient la référence, plus rien n'est barré. Revenir : les cases reprennent la version gardée.
-// gardees : les montants annuels gardés des deux cases (null = case vide), et le net imposé gardé (net_mensuel,
+// gardees : les montants annuels gardés des deux cases (null = case vide), et le net global imposé gardé (net_global,
 // null = net calculé). Le net tapé compte comme un changement, avec le même avant / après.
 let gardees = null;
 const valeurCase = cle => cellules[cle].entree.value === '' ? null : Number(cellules[cle].entree.value);
-const garderCases = () => { gardees = {...Object.fromEntries(CASES.map(cle => [cle, valeurCase(cle)])), net_mensuel: netForce}; };
-const netModifie = () => !!gardees && netForce !== gardees.net_mensuel;
+const garderCases = () => { gardees = {...Object.fromEntries(CASES.map(cle => [cle, valeurCase(cle)])), net_global: netForce}; };
+const netModifie = () => !!gardees && netForce !== gardees.net_global;
 const enBrouillon = () => !!gardees && (CASES.some(cle => valeurCase(cle) !== gardees[cle]) || netModifie());
 // La barre « Revenir à avant / Garder ce changement », créée une fois, posée sous le tableau ou sous les cartes.
 function barreBrouillon() {
@@ -488,7 +491,7 @@ function barreBrouillon() {
     revenir.type = garder.type = 'button';
     revenir.addEventListener('click', () => {
       for (const cle of CASES) cellules[cle].entree.value = gardees[cle] == null ? '' : gardees[cle];
-      netForce = gardees.net_mensuel;
+      netForce = gardees.net_global;
       majCible();
     });
     garder.addEventListener('click', () => { garderCases(); majCible(); });
@@ -520,9 +523,9 @@ async function majCible() {
   // L'âge du profil, s'il est saisi : il compte pour la retraite complémentaire du calcul de paie.
   const age = document.getElementById('model-Age')?.value || (salarie && salarie.profile.Age) || null;
   // Un net imposé : le serveur part de ce net et retrouve le brut (le brut envoyé ne sert plus).
-  tapees.net_mensuel = netForce;
+  tapees.net_global = netForce;
   const corps = valeurs => ({brut, fr_mensuel: mensuelDe(valeurs)('fr_annuel'), iv_mensuel: mensuelDe(valeurs)('iv_annuel'),
-                             niveau: $('niveau').value, age, net_mensuel: valeurs.net_mensuel});
+                             niveau: $('niveau').value, age, net_global: valeurs.net_global});
   const brouillon = enBrouillon();
   // Les montants que le FR ou l'IV tapé touche : ceux de la case dont la valeur diffère du fichier.
   const touches = new Set(CASES.filter(cle => {
@@ -553,15 +556,15 @@ async function majCible() {
     const comparable = actuelle && cibleSim[cle] != null && actuelle[cle] != null;
     const change = !!comparable && !c.entree && cibleSim[cle] !== actuelle[cle], touche = touches.has(cle);
     c.tr.classList.toggle('changed', change || bouge);
-    if (cle === 'net_mensuel' && c.entree) {
+    if (cle === 'net_global' && c.entree) {
       // La case du net : le net imposé, sinon le net calculé. Changé et pas gardé : l'ancien net barré devant.
       const modifie = netModifie(), differe = !!comparable && cibleSim[cle] !== actuelle[cle];
       c.tr.classList.toggle('changed', differe || bouge || modifie);
       c.tr.classList.toggle('brouillon-ligne', modifie);
-      c.entree.value = netForce ?? cibleSim.net_mensuel ?? '';
+      c.entree.value = netForce ?? cibleSim.net_global ?? '';
       if (modifie) {
         lignesTouchees += 1;
-        c.delta.replaceChildren(node('s', avant ? mad(avant.net_mensuel) : '', 'avant'));
+        c.delta.replaceChildren(node('s', avant ? mad(avant.net_global) : '', 'avant'));
       } else {
         c.delta.textContent = !differe ? '' : actuelle[cle] ? `${signe(ecart / actuelle[cle] * 100)} %` : `${signeMad(ecart)} MAD`;
       }
