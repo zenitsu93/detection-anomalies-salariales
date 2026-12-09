@@ -90,6 +90,16 @@ Aucun profil saisi n'est enregistré sur le serveur. Les fichiers d'entrée ne s
 
 Les couleurs de marque sont regroupées en haut de `static/style.css` (`--brand`, `--brand-soft`, `--brand-dark`) pour être ajustées à la charte officielle.
 
+### Le vrai calcul de paie et l'avant / après (depuis le 09/12/2026)
+
+Le net n'est plus « brut × 0,64 » : il vient du **simulateur de paie Excel** (« Simulateur de Salaire V2 »), refait en Python dans `decision_support/paie.py`. Les montants de la situation actuelle et de la situation cible gagnent trois lignes : **cotisations salariales mensuelles**, **IR mensuel** et **coût employeur annuel** (brut + FR + IV + charges patronales).
+
+- **Les taux restent dans l'Excel.** Déposer le simulateur dans `input/` sous le nom donné par `config/paie.yaml` (`Simulateur_de_Salaire_V2.xlsm`). L'application lit ses onglets `Param_Social`, `Param_IR` et `Param_FraisPro` au démarrage : quand la loi change, on modifie l'Excel, puis on redémarre. Le fichier n'est jamais envoyé sur GitHub (`.gitignore`). Sans lui, la page garde l'ancien calcul provisoire et les trois nouvelles lignes disent « Non disponible ».
+- **Ce que le calcul suppose** (`config/paie.yaml`, `profil_defaut`) : classe 6, titulaire, non étranger, non exonéré d'IR, année 2026. L'âge est celui du salarié (ou celui saisi dans le profil) : il compte pour la retraite complémentaire (1 % à partir de 40 ans en classe 6).
+- **Le FR et l'IV tapés comptent** : ils changent la référence, le net global et le coût employeur.
+- **Avant / après** (concept A, retenu le 09/12/2026 parmi trois maquettes) : un FR ou un IV changé et pas encore gardé montre, sur chaque ligne touchée, l'ancien montant barré, l'écart et le nouveau ; la case porte « modifié ». Une barre sous le tableau propose **Revenir à avant** (les cases reprennent la version gardée) ou **Garder ce changement** (la version tapée devient la référence).
+- **Vérifier que Python et Excel donnent la même chose** : `python tests/test_paie.py` (exemple de la fiche Excel : brut 200 000, FR 2 000, IV 1 000, 39 ans → net 12 439,05, net global 15 439,05, coût employeur 294 544,11). Le test est sauté si l'Excel n'est pas dans `input/`.
+
 ## Références utilisées
 
 - `input/bands.xlsx` : ligne exacte **métier + niveau**. Les grilles de métiers différents ne sont jamais mélangées.

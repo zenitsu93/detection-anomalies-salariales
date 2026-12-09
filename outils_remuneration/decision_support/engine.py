@@ -8,6 +8,7 @@ pour le profil saisi, et la fourchette où tombent 9 salariés sur 10 qui ont ce
 et les collègues ne sont plus que des repères à côté. Pourquoi : la fourchette et la cible tirées des
 règles faisaient un deuxième résultat, à côté du salaire prédit ; la page montrait trop de chiffres."""
 
+import dataclasses
 import math
 from pathlib import Path
 import re
@@ -35,6 +36,11 @@ try:
     from . import proposition as prop
 except ImportError:  # engine.py lancé seul, hors du paquet decision_support
     import proposition as prop
+# Le vrai calcul de paie (depuis le 09/12/2026) : celui du simulateur Excel, dans paie.py.
+try:
+    from . import paie
+except ImportError:
+    import paie
 
 
 def sans_accent(texte):
@@ -65,8 +71,9 @@ PERFORMANCES = {sans_accent(libelle): note for note, libelle in enumerate(ORDRE_
 # Les deux colonnes qui s'ajoutent au fichier : la part variable payée chaque mois (en MAD, pas en kMAD).
 # FR = frais de représentation, IV = indemnité variable. Elles serviront plus tard au calcul de la cible.
 COLONNES_MENSUELLES = ("FR_Mensuel", "IV_Mensuel")
-# Le net mensuel est, pour l'instant, un simple pourcentage du brut mensuel : 20 560 net pour 384 314 brut
-# par an, soit 0,64197. Calcul provisoire : le vrai calcul (cotisations, impôt) viendra après.
+# Le net mensuel provisoire : un simple pourcentage du brut mensuel (20 560 net pour 384 314 brut par an, soit
+# 0,64197). Depuis le 09/12/2026, il ne sert plus que si le simulateur Excel n'est pas dans input/ (voir
+# paie.py et config/paie.yaml) : sinon, le net vient du vrai calcul (cotisations, frais professionnels, IR).
 NET_SUR_BRUT = 0.64197
 # Les repères internes (demande du 02/12/2026, d'après les règles de proposition de la N+2) :
 # - les comparables : même entité et même poste en priorité, puis même entité et même niveau. L'entité est la
@@ -188,26 +195,36 @@ def preparer_fichier_employes(table):
     return table
 
 
-def calcul_simple(brut, fr_mensuel, iv_mensuel, taux=None):
+def calcul_simple(brut, fr_mensuel, iv_mensuel, taux=None, parametres=None, profil=None):
     """Les montants d'une situation (actuelle ou cible), en MAD entiers, à partir du salaire brut annuel et
-    des deux montants mensuels. CALCUL PROVISOIRE (demande du 01/12/2026) : le vrai calcul viendra après.
+    des deux montants mensuels.
     - FR et IV annuels : le mensuel × 12 ;
     - salaire annuel de référence : brut + FR annuel + IV annuel ;
-    - salaire net mensuel : le brut mensuel × NET_SUR_BRUT ;
+    - salaire net mensuel : depuis le 09/12/2026, le vrai calcul du simulateur Excel (paie.brut_vers_net), quand
+      ses paramètres sont chargés ; sinon, comme avant, le brut mensuel × NET_SUR_BRUT (« calcul » = « provisoire ») ;
+    - IR mensuel, cotisations salariales mensuelles et coût employeur annuel (brut + FR + IV + charges
+      patronales) : seulement avec le vrai calcul, None sinon ;
     - salaire net mensuel global : le net mensuel + FR mensuel + IV mensuel ;
     - bonus cible annuel (depuis le 02/12/2026) : le taux du niveau × le salaire annuel de référence ;
     - total cash cible annuel : le salaire annuel de référence + le bonus cible.
     Sans taux pour le niveau, le bonus et le total cash sont None (« Non disponible »), pas 0.
-    Exemple : brut 384 314, FR 2 000 / mois, IV 3 000 / mois, taux 0,15 -> FR annuel 24 000, IV annuel 36 000,
-    référence 444 314, net 20 560, net global 25 560, bonus 66 647, total cash 510 961."""
+    Exemple avec le vrai calcul (classe 6, 39 ans) : brut 200 000, FR 2 000 / mois, IV 1 000 / mois -> net
+    12 439, IR 1 834, cotisations 2 394, net global 15 439, coût employeur 294 544."""
     fr, iv = fr_mensuel or 0, iv_mensuel or 0
-    net = brut / 12 * NET_SUR_BRUT
     reference = brut + (fr + iv) * 12
     bonus = None if taux is None else taux * reference
+    if parametres is not None:
+        paie_ = paie.brut_vers_net(parametres, brut, fr, iv, profil)
+        net, calcul = paie_["net_mensuel"], "simulateur"
+        ir, cotisations, cout = paie_["ir_mensuel"], paie_["total_salarial_mensuel"], paie_["cout_employeur_annuel"]
+    else:
+        net, calcul, ir, cotisations, cout = brut / 12 * NET_SUR_BRUT, "provisoire", None, None, None
+    arrondi = lambda v: None if v is None else round(v)
     return {"brut": round(brut), "fr_mensuel": round(fr), "iv_mensuel": round(iv),
             "fr_annuel": round(fr * 12), "iv_annuel": round(iv * 12),
-            "reference": round(reference), "net_mensuel": round(net),
-            "net_global": round(net + fr + iv), "taux": taux,
+            "reference": round(reference), "ir_mensuel": arrondi(ir), "cotisations_mensuelles": arrondi(cotisations),
+            "net_mensuel": round(net), "net_global": round(net + fr + iv), "cout_employeur": arrondi(cout),
+            "calcul": calcul, "taux": taux,
             "bonus": None if bonus is None else round(bonus),
             "cash": None if bonus is None else round(reference + bonus)}
 
@@ -280,6 +297,10 @@ class DecisionEngine:
         self.bareme = lire_iv_fr(bareme, "Code_Poste", "IV_Bareme", "FR_Bareme", "Barème IV / FR")
         # Le taux de bonus de chaque niveau.
         self.taux = lire_taux(taux)
+        # Le calcul de paie (depuis le 09/12/2026) : les paramètres du simulateur Excel et le profil par défaut.
+        # Sans le simulateur dans input/, paie_parametres reste None et le net reste provisoire (from_project
+        # les remplit).
+        self.paie_parametres, self.paie_profil = None, paie.Profil()
         # Ce que la détection dit de chaque salarié, rangé par matricule (voir lire_detection). Vide si la
         # détection n'a pas encore été lancée. detection_prete passe à False le temps de la lecture du
         # fichier en arrière-plan (voir from_project).
@@ -415,6 +436,7 @@ class DecisionEngine:
         bareme = read(FICHIER_BAREME) if (root / "input" / FICHIER_BAREME).exists() else None
         engine = cls(read("employes.xlsx"), read("bands.xlsx"), market, rules, taux=taux, bareme=bareme,
                      proposition=prop.lire_config(root))
+        engine.paie_parametres, engine.paie_profil = paie.lire_config(root)
 
         # Le résultat de la détection, pour la vue par salarié.
         # Pourquoi en arrière-plan : ce gros fichier Excel met une vingtaine de secondes à se lire. Lu
@@ -679,16 +701,23 @@ class DecisionEngine:
     def _en_mad(montants):
         return None if montants is None else {c: mad(v) for c, v in montants.items()}
 
+    def _profil_paie(self, age=None):
+        """Le profil du calcul de paie : celui de config/paie.yaml, avec l'âge de la personne quand il est connu."""
+        if age is None or pd.isna(age):
+            return self.paie_profil
+        return dataclasses.replace(self.paie_profil, age=float(age))
+
     def simuler(self, payload):
         """La situation cible : les montants recalculés quand on change le brut, le FR ou l'IV mensuel
         (voir calcul_simple). Les montants arrivent et repartent en MAD. Le niveau de la cible donne le taux
-        du bonus cible."""
+        du bonus cible ; l'âge (facultatif), la retraite complémentaire du calcul de paie."""
         if not isinstance(payload, dict):
             raise ValueError("La simulation doit être un objet.")
         return calcul_simple(number(payload.get("brut"), "Salaire brut annuel"),
                              number(payload.get("fr_mensuel"), "FR mensuel", optional=True),
                              number(payload.get("iv_mensuel"), "IV mensuel", optional=True),
-                             self._taux(payload.get("niveau")))
+                             self._taux(payload.get("niveau")), self.paie_parametres,
+                             self._profil_paie(number(payload.get("age"), "Âge", optional=True)))
 
     def _noms(self, table):
         """Le nom de chaque salarié, écrit « Nom Prénom ». Pourquoi chercher plusieurs colonnes : selon le
@@ -787,7 +816,8 @@ class DecisionEngine:
             else:
                 montants[cle_montant], sources[cle_montant] = 0, "sans barème"
         fr, iv = montants["fr"], montants["iv"]
-        actuelle = calcul_simple(mad(salaire), fr, iv, self._taux(ligne.Niveau))
+        actuelle = calcul_simple(mad(salaire), fr, iv, self._taux(ligne.Niveau), self.paie_parametres,
+                                 self._profil_paie(pd.to_numeric(ligne.get("Age"), errors="coerce")))
         # Ses comparables aujourd'hui : même entité et même poste, sinon même entité et même niveau, sans lui.
         comparables = self._comparables(entite_cle, ligne.Niveau, poste, ligne.Matricule)
         # La proposition sans changement de profil (revue annuelle) : pas de saut de poste, S_ML = salaire actuel.

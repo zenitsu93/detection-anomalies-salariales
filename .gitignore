@@ -33,3 +33,7 @@ output/detection/historique/
 # Projet diplômes : la feuille de route, le rapport et les présentations portent les chiffres réels.
 # Ils restent sur le poste.
 fiabilisation_diplomes/documents/
+
+# Le simulateur de paie Excel (taux propres à l'entreprise) : il reste sur le poste, dans input/.
+input/Simulateur_de_Salaire*.xls*
+outils_remuneration/input/Simulateur_de_Salaire*.xls*

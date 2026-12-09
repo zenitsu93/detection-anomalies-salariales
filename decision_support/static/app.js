@@ -318,9 +318,14 @@ function renderFlag(r) {
 // le salaire annuel de référence (brut + FR annuel + IV annuel), le net mensuel et le net mensuel global
 // (net + FR et IV mensuels). Le bonus cible et le total cash ne s'affichent plus depuis le 03/12/2026.
 // Exemple : brut 384 314, FR annuel 24 000, IV annuel 36 000 -> référence 444 314, net 20 560, net global 25 560.
+// Depuis le 09/12/2026, le net vient du vrai calcul de paie (simulateur Excel, decision_support/paie.py), et trois
+// lignes s'ajoutent : l'IR mensuel, les cotisations salariales mensuelles et le coût employeur annuel. Sans le
+// simulateur dans input/, ces trois lignes disent « Non disponible » et le net reste provisoire.
 const LIGNES = [['brut', 'Salaire brut annuel'], ['fr_annuel', 'FR annuel'], ['iv_annuel', 'IV annuel'],
   ['reference', 'Salaire annuel de référence'],
-  ['net_mensuel', 'Salaire net mensuel'], ['net_global', 'Salaire net mensuel global']];
+  ['cotisations_mensuelles', 'Cotisations salariales mensuelles'], ['ir_mensuel', 'IR mensuel'],
+  ['net_mensuel', 'Salaire net mensuel'], ['net_global', 'Salaire net mensuel global'],
+  ['cout_employeur', 'Coût employeur annuel']];
 // La situation cible : les cellules de montant (pour les remplir) et les deux cases FR / IV mensuels.
 let cellules = {}, cibleSim = null, revisionCible = 0;
 function renderActuelle() {
@@ -381,8 +386,11 @@ const TUILES = [
   {cle: 'fr_annuel', nom: 'FR annuel', saisir: true},
   {cle: 'iv_annuel', nom: 'IV annuel', saisir: true},
   {cle: 'reference', nom: 'Salaire annuel de référence', note: 'Brut + FR et IV annuels'},
-  {cle: 'net_mensuel', nom: 'Salaire net mensuel', note: 'Calcul provisoire'},
-  {cle: 'net_global', nom: 'Salaire net mensuel global', note: 'Net + FR et IV mensuels'}];
+  {cle: 'cotisations_mensuelles', nom: 'Cotisations salariales mensuelles', note: 'CNSS, mutuelle, CIMR, assurances'},
+  {cle: 'ir_mensuel', nom: 'IR mensuel', note: 'Barème de l’année du simulateur'},
+  {cle: 'net_mensuel', nom: 'Salaire net mensuel', note: 'Brut − cotisations − IR'},
+  {cle: 'net_global', nom: 'Salaire net mensuel global', note: 'Net + FR et IV mensuels'},
+  {cle: 'cout_employeur', nom: 'Coût employeur annuel', note: 'Brut + FR + IV + charges patronales'}];
 function construireTuiles() {
   cellules = {};
   // Une seule présentation à la fois : le tableau du mode salarié est vidé (ses cases FR / IV ont les mêmes noms).
@@ -407,6 +415,8 @@ function construireTuiles() {
   }));
 }
 function construireCible() {
+  // Un nouveau tableau repart sans brouillon : la version gardée sera celle de ses cases (voir majCible).
+  gardees = null;
   // Nouveau collaborateur : des cartes. Salarié : le tableau, aligné ligne à ligne sur la situation actuelle.
   if (mode === 'nouveau') return construireTuiles();
   cellules = {};
@@ -427,16 +437,48 @@ function construireCible() {
     return tr;
   }));
 }
-// Ce qu'un FR ou un IV annuel modifié changerait. Pour l'instant (demande du 01/12/2026), on ne le calcule
-// pas et on ne le signale pas : aucune couleur. Le calcul viendra après. La liste sert seulement à écrire
-// « Actuel : ... » devant une case FR ou IV modifiée.
-const TOUCHES = {fr_annuel: ['fr_annuel', 'reference', 'net_global'],
-                 iv_annuel: ['iv_annuel', 'reference', 'net_global']};
-// Recalcule les montants de la situation cible à partir du salaire brut de la cible (le salaire prédit si le
-// profil est modifié, sinon le salaire actuel). Le serveur fait un calcul banal pour l'instant (voir
-// calcul_simple dans engine.py). Le FR et l'IV tapés n'entrent PAS dans le calcul : les montants gardent le FR
-// et l'IV du fichier (rien pour un nouveau collaborateur), sans couleur.
-// Pour un salarié, une ligne que le salaire brut fait changer passe en jaune, avec l'écart écrit devant.
+// Les lignes qu'une case FR ou IV modifiée fait bouger. Sert à écrire « Actuel : ... » devant la case.
+const TOUCHES = {fr_annuel: ['fr_annuel', 'reference', 'net_global', 'cout_employeur'],
+                 iv_annuel: ['iv_annuel', 'reference', 'net_global', 'cout_employeur']};
+const CASES = ['fr_annuel', 'iv_annuel'];
+// ---------- Avant / après (concept A, retenu le 09/12/2026) ----------
+// On change le FR ou l'IV de la situation cible : chaque ligne touchée montre l'ancien montant barré, l'écart et
+// le nouveau, et une barre sous le tableau propose « Revenir à avant » ou « Garder ce changement ». « Avant »,
+// c'est la dernière version gardée (au départ : les cases telles qu'elles s'affichent). Garder : la version
+// tapée devient la référence, plus rien n'est barré. Revenir : les cases reprennent la version gardée.
+// gardees : les montants annuels gardés des deux cases (null = case vide).
+let gardees = null;
+const valeurCase = cle => cellules[cle].entree.value === '' ? null : Number(cellules[cle].entree.value);
+const garderCases = () => { gardees = Object.fromEntries(CASES.map(cle => [cle, valeurCase(cle)])); };
+const enBrouillon = () => !!gardees && CASES.some(cle => valeurCase(cle) !== gardees[cle]);
+// La barre « Revenir à avant / Garder ce changement », créée une fois, posée sous le tableau ou sous les cartes.
+function barreBrouillon() {
+  let barre = $('brouillon');
+  if (!barre) {
+    barre = node('div', '', 'brouillon');
+    barre.id = 'brouillon';
+    barre.setAttribute('role', 'status');
+    const texte = node('span', '', 'brouillon-texte'), revenir = node('button', 'Revenir à avant', 'bouton-revenir');
+    const garder = node('button', 'Garder ce changement', 'bouton-garder');
+    revenir.type = garder.type = 'button';
+    revenir.addEventListener('click', () => {
+      for (const cle of CASES) cellules[cle].entree.value = gardees[cle] == null ? '' : gardees[cle];
+      majCible();
+    });
+    garder.addEventListener('click', () => { garderCases(); majCible(); });
+    const boutons = node('div', '', 'brouillon-boutons');
+    boutons.append(revenir, garder);
+    barre.append(texte, boutons);
+  }
+  // Sous le tableau (salarié) ou sous les cartes (nouveau collaborateur).
+  (mode === 'nouveau' ? $('tuiles') : $('cible-note')).after(barre);
+  return barre;
+}
+// Recalcule les montants de la situation cible à partir du salaire brut de la cible (le salaire proposé, sinon
+// le salaire prédit, sinon le salaire actuel). Le serveur fait le calcul de paie du simulateur Excel (voir
+// calcul_simple dans engine.py et paie.py), avec le FR et l'IV tapés (depuis le 09/12/2026).
+// Une ligne que le salaire brut fait changer par rapport à l'actuel passe en jaune, avec l'écart en %. Un FR ou un
+// IV tapé et pas encore gardé : avant / après sur chaque ligne touchée (voir plus haut).
 async function majCible() {
   const predite = predit && predit.predicted != null ? predit.predicted : null;
   if (!salarie && predite == null && propose == null) return;
@@ -445,40 +487,72 @@ async function majCible() {
   const numero = ++revisionCible, brut = propose ?? (predite != null ? salaireRetenu(predit) : salarie.salary);
   // Le FR et l'IV annuels de départ : ceux du fichier pour un salarié, rien pour un nouveau collaborateur.
   const depart = cle => salarie && salarie[cle === 'fr_annuel' ? 'fr_renseigne' : 'iv_renseigne'] ? salarie.actuelle[cle] : null;
-  // Le serveur compte en mensuel : l'annuel / 12.
-  const mensuel = cle => depart(cle) == null ? null : depart(cle) / 12;
-  // Les montants que le FR ou l'IV tapé toucherait : ceux de la case dont la valeur a changé.
-  const touches = new Set(Object.keys(TOUCHES).filter(cle => {
+  if (!gardees) garderCases();
+  // Le serveur compte en mensuel : l'annuel / 12. Une case vide reprend la valeur de départ.
+  const mensuelDe = valeurs => cle => { const v = valeurs[cle] ?? depart(cle); return v == null ? null : v / 12; };
+  const tapees = Object.fromEntries(CASES.map(cle => [cle, valeurCase(cle)]));
+  // L'âge du profil, s'il est saisi : il compte pour la retraite complémentaire du calcul de paie.
+  const age = document.getElementById('model-Age')?.value || (salarie && salarie.profile.Age) || null;
+  const corps = valeurs => ({brut, fr_mensuel: mensuelDe(valeurs)('fr_annuel'), iv_mensuel: mensuelDe(valeurs)('iv_annuel'),
+                             niveau: $('niveau').value, age});
+  const brouillon = enBrouillon();
+  // Les montants que le FR ou l'IV tapé touche : ceux de la case dont la valeur diffère du fichier.
+  const touches = new Set(CASES.filter(cle => {
     const tape = cellules[cle].entree.value;
     return tape === '' ? depart(cle) != null : Number(tape) !== depart(cle);
   }).flatMap(cle => TOUCHES[cle]));
   $('cible-note').hidden = true;
+  let avant = null;
   try {
-    // Le niveau de la cible donne le taux du bonus cible.
-    cibleSim = await demander('/api/simuler', {brut, fr_mensuel: mensuel('fr_annuel'), iv_mensuel: mensuel('iv_annuel'), niveau: $('niveau').value});
+    // Deux calculs en brouillon : la version tapée et la version gardée (« avant »), avec le même brut.
+    [cibleSim, avant] = await Promise.all([demander('/api/simuler', corps(tapees)),
+                                           brouillon ? demander('/api/simuler', corps(gardees)) : null]);
   } catch (error) {
     if (numero === revisionCible) { $('cible-note').textContent = error.message; $('cible-note').hidden = false; }
     return;
   }
   if (numero !== revisionCible) return;
   const actuelle = salarie ? salarie.actuelle : null;
+  let lignesTouchees = 0;
   for (const [cle] of LIGNES) {
-    const c = cellules[cle], ecart = actuelle ? cibleSim[cle] - actuelle[cle] : 0;
-    // change : le salaire brut (ou le niveau, pour le bonus) fait bouger ce montant (calculé) ; touche : le FR
-    // ou l'IV tapé le ferait bouger (pas calculé, seulement signalé en jaune). Un montant non disponible d'un
-    // côté (bonus sans taux) n'a pas d'écart.
+    const c = cellules[cle];
+    if (!c) continue;
+    const ecart = actuelle ? cibleSim[cle] - actuelle[cle] : 0;
+    // Avant / après : la ligne a bougé depuis la version gardée.
+    const bouge = !!avant && avant[cle] != null && cibleSim[cle] != null && avant[cle] !== cibleSim[cle];
+    // change : la ligne diffère de la situation actuelle (le salaire brut a bougé). Un montant non disponible
+    // d'un côté (sans simulateur) n'a pas d'écart.
     const comparable = actuelle && cibleSim[cle] != null && actuelle[cle] != null;
     const change = !!comparable && !c.entree && cibleSim[cle] !== actuelle[cle], touche = touches.has(cle);
-    // Les cases FR et IV gardent ce qui est tapé (une case vide reste vide) ; les autres lignes s'écrivent.
-    // Nouveau collaborateur : l'annuel n'est pas écrit sous la carte, puisque le FR et l'IV ne sont pas calculés.
-    if (!c.entree) c.montant.textContent = c.format ? (salarie ? c.format(cibleSim[cle]) : '') : madN(cibleSim[cle]);
-    // Jaune : seulement les montants que le salaire brut fait changer. Le FR et l'IV tapés ne colorent rien.
-    c.tr.classList.toggle('changed', change);
-    // L'écart (dû au salaire brut) se lit en pourcentage de la valeur actuelle ; si elle vaut 0, en MAD. Devant
-    // une case FR ou IV modifiée : la valeur actuelle.
-    c.delta.textContent = c.entree ? (touche && actuelle ? `Actuel : ${depart(cle) == null ? 'non renseigné' : madU(depart(cle))}` : '')
-      : !change ? '' : actuelle[cle] ? `${signe(ecart / actuelle[cle] * 100)} %` : `${signeMad(ecart)} MAD`;
+    c.tr.classList.toggle('changed', change || bouge);
+    c.tr.classList.toggle('brouillon-ligne', bouge || (!!c.entree && brouillon && valeurCase(cle) !== gardees[cle]));
+    if (c.entree) {
+      // Une case modifiée et pas gardée : son ancienne valeur barrée devant, et « modifié » à côté de son nom.
+      const modifiee = brouillon && valeurCase(cle) !== gardees[cle];
+      if (modifiee) {
+        lignesTouchees += 1;
+        c.delta.replaceChildren(node('s', madN(gardees[cle] ?? depart(cle) ?? 0), 'avant'));
+      } else {
+        c.delta.textContent = touche && actuelle ? `Actuel : ${depart(cle) == null ? 'non renseigné' : madU(depart(cle))}` : '';
+      }
+      c.th.querySelector('.badge-modifie')?.remove();
+      if (modifiee) c.th.append(' ', node('span', 'modifié', 'badge-modifie'));
+      continue;
+    }
+    // Nouveau collaborateur sans salarié : le montant s'écrit tel quel.
+    const texte = c.format ? (salarie ? c.format(cibleSim[cle]) : '') : madN(cibleSim[cle]);
+    if (bouge) {
+      c.montant.replaceChildren(node('s', mad(avant[cle]), 'avant'), node('span', signeMad(cibleSim[cle] - avant[cle]), 'ecart-brouillon'), texte);
+      c.delta.textContent = '';
+    } else {
+      c.montant.textContent = texte;
+      // L'écart avec l'actuel se lit en pourcentage de la valeur actuelle ; si elle vaut 0, en MAD.
+      if (c.delta) c.delta.textContent = !change ? '' : actuelle[cle] ? `${signe(ecart / actuelle[cle] * 100)} %` : `${signeMad(ecart)} MAD`;
+    }
   }
+  const barre = barreBrouillon();
+  barre.hidden = !brouillon;
+  barre.querySelector('.brouillon-texte').textContent = `${lignesTouchees} changement${lignesTouchees > 1 ? 's' : ''} non gardé${lignesTouchees > 1 ? 's' : ''}`;
 }
 
 // ---------- La proposition salariale (depuis le 04/12/2026, concept C « reçu ») ----------

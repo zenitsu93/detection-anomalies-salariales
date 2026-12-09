@@ -369,3 +369,20 @@ footer { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); 
 .recu-calc .recu-total { margin-top: 3px; padding-top: 4px; border-top: 1px dashed var(--line); font-weight: 700; }
 .recu-bornage { color: var(--warn); }
 .recu-bornage.hors-grille { color: var(--error); }
+
+/* ---------- Avant / après (concept A, depuis le 09/12/2026) ---------- */
+/* Un FR ou un IV tapé et pas encore gardé : sur chaque ligne touchée, l'ancien montant barré, l'écart, le nouveau.
+   La case modifiée porte « modifié » à côté de son nom ; la barre sous le tableau propose de revenir ou de garder. */
+.avant { margin-right: 8px; font-size: 11px; font-weight: 400; color: var(--faint); }
+.ecart-brouillon { margin-right: 8px; font-size: 11px; font-weight: 600; color: var(--warn); }
+.lignes tr.brouillon-ligne td input, .tuile.brouillon-ligne input { border: 1.5px solid var(--ok); }
+.badge-modifie { display: inline-block; margin-left: 4px; padding: 0 7px; font-size: 11px; font-weight: 600; line-height: 16px; color: var(--ok); border: 1px solid var(--ok); border-radius: 9px; background: var(--panel); }
+.brouillon { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding: 8px 10px; background: var(--panel-head); border: 1px solid var(--line-soft); border-radius: 8px; }
+.brouillon[hidden] { display: none; }
+.brouillon-texte { font-size: 12px; color: var(--muted); }
+.brouillon-boutons { display: flex; gap: 8px; }
+.brouillon button { min-height: 36px; padding: 0 14px; font: 600 13px var(--font); border-radius: 6px; cursor: pointer; }
+.bouton-revenir { color: var(--ink); background: var(--panel); border: 1px solid var(--line); }
+.bouton-revenir:hover { border-color: #c4c9cf; }
+.bouton-garder { color: #fff; background: var(--ok); border: 1px solid var(--ok); }
+.bouton-garder:hover { filter: brightness(1.1); }
