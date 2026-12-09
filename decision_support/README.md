@@ -129,3 +129,7 @@ Le modèle apprend une fois, au démarrage, en quelques secondes. La page ne rel
 Le salaire prédit est ce que le modèle attend pour un tel profil, d'après les salaires d'aujourd'hui : c'est un **repère de discussion à valider**, pas un salaire optimal démontré. Si les salaires d'aujourd'hui portent des écarts injustifiés, le modèle les a appris avec le reste. Les données du projet doivent être confirmées comme références métier avant un usage opérationnel.
 
 L'application écoute uniquement sur l'ordinateur local. Elle n'est pas un service multi-utilisateur déployé.
+
+### Taper un salaire net (depuis le 09/12/2026)
+
+La ligne « Salaire net mensuel » de la situation cible est une case. On y tape un net, et le brut annuel se recalcule pour donner ce net, avec le FR et l'IV de la cible (`paie.net_vers_brut`, la même recherche que la macro « Brut depuis net » du simulateur). Le changement passe par le même avant / après : « Revenir à avant » ou « Garder ce changement ». Un net gardé reste imposé (« imposé, le brut suit ») tant que la case n'est pas vidée.
