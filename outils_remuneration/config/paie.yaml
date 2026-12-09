@@ -1,0 +1,22 @@
+# Le calcul de paie de l'aide à la décision (decision_support/paie.py), depuis le 09/12/2026.
+#
+# fichier : le simulateur Excel dont on lit les taux (onglets Param_Social, Param_IR, Param_FraisPro).
+# Il se dépose dans input/. Il n'est jamais envoyé sur GitHub (voir .gitignore). Sans lui, la page garde le
+# calcul provisoire (net = brut x 0,64197).
+fichier: Simulateur_de_Salaire_V2.xlsm
+
+# Ce que le calcul lit en plus du brut, du FR et de l'IV, quand la page ne le donne pas.
+# - classe : les deux premiers chiffres du grade de l'Excel (06 pour 0602). 7 et plus : retraite complémentaire
+#   de 3,5 % à 5,25 % ; moins de 7 : 1 % à partir de 40 ans pour un titulaire.
+# - age : remplacé par l'âge du salarié (colonne Age) ou celui saisi dans le profil, quand il est connu.
+# - titulaire, etranger (pas de CIMR), exo_ir : comme les cases O / N de l'Excel.
+# - option_retraite : 0, 1 ou 2 ; vide = choisie selon l'âge, comme dans l'Excel.
+# - annee : choisit le barème IR et les frais professionnels (2027 et après : PLF 2027).
+profil_defaut:
+  classe: 6
+  age: 35
+  titulaire: true
+  etranger: false
+  exo_ir: false
+  option_retraite: null
+  annee: 2026
