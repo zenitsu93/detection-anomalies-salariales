@@ -324,7 +324,9 @@ function renderFlag(r) {
 const LIGNES = [['brut', 'Salaire brut annuel'], ['fr_annuel', 'FR annuel'], ['iv_annuel', 'IV annuel'],
   ['reference', 'Salaire annuel de référence'],
   ['cotisations_mensuelles', 'Cotisations salariales mensuelles'], ['ir_mensuel', 'IR mensuel'],
-  ['net_mensuel', 'Salaire net mensuel'], ['net_global', 'Salaire net mensuel global'],
+  // Plus de ligne « Salaire net mensuel » (retirée le 09/12/2026 à la demande de l'utilisateur) : le net global
+  // (net + FR + IV) suffit, et c'est lui qu'on modifie.
+  ['net_global', 'Salaire net mensuel global'],
   ['cout_employeur', 'Coût employeur annuel']];
 // La situation cible : les cellules de montant (pour les remplir) et les deux cases FR / IV mensuels.
 let cellules = {}, cibleSim = null, revisionCible = 0;
@@ -366,7 +368,7 @@ function caseAnnuelle(cle, nom) {
 // La case du salaire net mensuel global (net + FR + IV, depuis le 09/12/2026 ; d'abord le net mensuel, remplacé
 // le même jour à la demande de l'utilisateur) : elle montre le net global calculé. On y tape un net global, et le
 // serveur cherche le brut annuel qui le donne (paie.net_vers_brut, comme la macro « Brut depuis net » du
-// simulateur), avec le FR et l'IV de la cible. Le net mensuel reste un montant calculé. Une case vidée rend la
+// simulateur), avec le FR et l'IV de la cible. Une case vidée rend la
 // main au brut proposé.
 // netForce : le net tapé (null = le net se calcule depuis le brut).
 let netForce = null;
@@ -408,8 +410,7 @@ const TUILES = [
   {cle: 'reference', nom: 'Salaire annuel de référence', note: 'Brut + FR et IV annuels'},
   {cle: 'cotisations_mensuelles', nom: 'Cotisations salariales mensuelles', note: 'CNSS, mutuelle, CIMR, assurances'},
   {cle: 'ir_mensuel', nom: 'IR mensuel', note: 'Barème de l’année du simulateur'},
-  {cle: 'net_mensuel', nom: 'Salaire net mensuel', note: 'Brut − cotisations − IR'},
-  {cle: 'net_global', nom: 'Salaire net mensuel global', note: 'Net + FR et IV mensuels. Tape un montant : le brut suit', net: true},
+  {cle: 'net_global', nom: 'Salaire net mensuel global', note: 'Brut − cotisations − IR, + FR et IV mensuels. Tape un montant : le brut suit', net: true},
   {cle: 'cout_employeur', nom: 'Coût employeur annuel', note: 'Brut + FR + IV + charges patronales'}];
 function construireTuiles() {
   cellules = {};
