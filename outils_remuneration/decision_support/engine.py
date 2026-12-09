@@ -22,9 +22,9 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parent.parent
-# Pourquoi : les fichiers de src/ s'importent entre eux par leur seul nom (« from anomaly_pretraitement
+# Pourquoi : les fichiers de detection/ s'importent entre eux par leur seul nom (« from anomaly_pretraitement
 # import ... ») ; Python doit donc aussi chercher dans ce dossier.
-sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "detection"))
 
 from anomaly_pretraitement import ORDRE_PERFORMANCE, ajouter_diplomes, bucket_anciennete, rang_etude
 # Le modèle du salaire prédit (M5) est écrit dans ce fichier-là : la détection et cette page lisent le même.
@@ -396,7 +396,7 @@ class DecisionEngine:
         apprendre (pas de grille...), pas de salaire prédit (None).
 
         Le modèle est M5, celui de notebooks/Prediction_Compa_Ratio.ipynb, retenu le 17/11/2026. Il est
-        écrit une seule fois, dans src/anomaly_signal_regression.py (entrainer_m5) : depuis le
+        écrit une seule fois, dans detection/anomaly_signal_regression.py (entrainer_m5) : depuis le
         24/11/2026, la détection lit le même pour son salaire attendu. Ici, on lui prépare seulement le
         tableau des salariés, avec le Mid de leur grille et leur ratio grille / marché."""
         keys = ["Job_Family", "Niveau"]
