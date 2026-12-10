@@ -61,6 +61,9 @@
           <div class="profile" id="profile-fields">
             <label class="field" for="job"><span class="field-name">Métier</span><select id="job" name="job_family" required disabled><option value="">Chargement…</option></select><span class="was"></span></label>
             <label class="field" for="niveau"><span class="field-name">Niveau</span><select id="niveau" name="niveau" required disabled><option value="">Choisir le métier</option></select><span class="was"></span></label>
+            <!-- Le grade de paie (depuis le 10/12/2026) : 4 chiffres, la classe puis l'échelon (0602). Il n'entre pas dans
+                 le salaire prédit : il sert au calcul de paie (la classe). Facultatif : vide, la classe de config/paie.yaml. -->
+            <label class="field" for="grade"><span class="field-name">Grade</span><input id="grade" name="grade" type="text" inputmode="numeric" maxlength="4" placeholder="Ex. 0602" autocomplete="off"><span class="was"></span></label>
             <!-- L'entité (depuis le 02/12/2026) : elle choisit les comparables internes. Facultative : sans elle,
                  le salaire prédit se calcule quand même, seuls les comparables manquent. -->
             <label class="field" for="entite"><span class="field-name">Entité</span><select id="entite" name="entite" disabled><option value="">Chargement…</option></select><span class="was"></span></label>

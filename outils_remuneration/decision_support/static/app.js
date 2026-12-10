@@ -522,10 +522,13 @@ async function majCible() {
   const tapees = Object.fromEntries(CASES.map(cle => [cle, valeurCase(cle)]));
   // L'âge du profil, s'il est saisi : il compte pour la retraite complémentaire du calcul de paie.
   const age = document.getElementById('model-Age')?.value || (salarie && salarie.profile.Age) || null;
+  // Le grade du profil (depuis le 10/12/2026) : sa classe (0602 -> 6) choisit la retraite complémentaire du calcul
+  // de paie. Vide : la classe de config/paie.yaml.
+  const grade = $('grade').value.trim() || null;
   // Un net imposé : le serveur part de ce net et retrouve le brut (le brut envoyé ne sert plus).
   tapees.net_global = netForce;
   const corps = valeurs => ({brut, fr_mensuel: mensuelDe(valeurs)('fr_annuel'), iv_mensuel: mensuelDe(valeurs)('iv_annuel'),
-                             niveau: $('niveau').value, age, net_global: valeurs.net_global});
+                             niveau: $('niveau').value, age, grade, net_global: valeurs.net_global});
   const brouillon = enBrouillon();
   // Les montants que le FR ou l'IV tapé touche : ceux de la case dont la valeur diffère du fichier.
   const touches = new Set(CASES.filter(cle => {

@@ -590,6 +590,21 @@ def ajouter_code_poste_et_entite_n3(employes):
     return employes[colonnes]
 
 
+def ajouter_grade(employes):
+    """Le grade de paie (demande du 10/12/2026), colonne a part du niveau : 4 chiffres, la classe puis
+    l'echelon, comme dans le simulateur de paie Excel (0602 = classe 6, echelon 02). Le calcul de paie de
+    l'aide a la decision en tire la classe.
+    Fictif, sans tirage au sort : la classe = le niveau sur deux chiffres ; l'echelon = 01 sous 5 ans
+    d'anciennete, 02 au-dela. Dans les vraies donnees, le grade vient de la paie et ne suit pas forcement le
+    niveau. Place juste apres Niveau."""
+    employes = employes.copy()
+    echelon = np.where(employes["Anciennete"] < 5, "01", "02")
+    employes["Grade"] = employes["Niveau"].astype(int).astype(str).str.zfill(2) + echelon
+    colonnes = [c for c in employes.columns if c != "Grade"]
+    colonnes.insert(colonnes.index("Niveau") + 1, "Grade")
+    return employes[colonnes]
+
+
 def calculer_salaires(employes, bands, market, rng):
     """Renvoie le salaire fixe annuel de chaque salarie : entre le Min et le Max de sa grille, sauf
     pour les quelques « outliers positifs » (PART_OUTLIERS_POSITIFS), places au-dessus du Max."""
@@ -860,6 +875,8 @@ def main():
 
     # 3g. Le code poste et l'entite N3, deduits des colonnes deja la (voir ajouter_code_poste_et_entite_n3).
     employes = ajouter_code_poste_et_entite_n3(employes)
+    # 3h. Le grade de paie, deduit du niveau et de l'anciennete (voir ajouter_grade).
+    employes = ajouter_grade(employes)
 
     # ------------------------------------------------------------------
     # EXPORT

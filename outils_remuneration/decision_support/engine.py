@@ -426,8 +426,9 @@ class DecisionEngine:
 
         # Même lecture que src/anomaly_pretraitement.py : les fichiers d'entrée sont des fichiers Excel.
         # Le code poste se lit en texte (format AWB0002824) : un code tout en chiffres deviendrait sinon un nombre, sans ses zéros.
+        # Le grade de paie aussi (depuis le 10/12/2026) : 0602 lu comme un nombre deviendrait 602.
         def read(name):
-            return pd.read_excel(root / "input" / name, dtype={"Code_Poste": str})
+            return pd.read_excel(root / "input" / name, dtype={"Code_Poste": str, "Grade": str})
 
         market = read("market.xlsx") if (root / "input" / "market.xlsx").exists() else None
         # La table des taux de bonus est facultative : sans elle, le bonus cible est « Non disponible ».
@@ -701,21 +702,27 @@ class DecisionEngine:
     def _en_mad(montants):
         return None if montants is None else {c: mad(v) for c, v in montants.items()}
 
-    def _profil_paie(self, age=None):
-        """Le profil du calcul de paie : celui de config/paie.yaml, avec l'âge de la personne quand il est connu."""
-        if age is None or pd.isna(age):
-            return self.paie_profil
-        return dataclasses.replace(self.paie_profil, age=float(age))
+    def _profil_paie(self, age=None, grade=None):
+        """Le profil du calcul de paie : celui de config/paie.yaml, avec l'âge de la personne quand il est connu,
+        et depuis le 10/12/2026 la classe et l'échelon tirés de son grade (paie.lire_grade, 0602 = classe 6,
+        échelon 02). Sans grade, la classe de config/paie.yaml. Un grade illisible : ValueError."""
+        profil = self.paie_profil
+        if age is not None and not pd.isna(age):
+            profil = dataclasses.replace(profil, age=float(age))
+        lu = paie.lire_grade(grade)
+        if lu is not None:
+            profil = dataclasses.replace(profil, classe=lu[1], echelon=lu[2])
+        return profil
 
     def simuler(self, payload):
         """La situation cible : les montants recalculés quand on change le brut, le FR ou l'IV mensuel
         (voir calcul_simple). Les montants arrivent et repartent en MAD. Le niveau de la cible donne le taux
-        du bonus cible ; l'âge (facultatif), la retraite complémentaire du calcul de paie."""
+        du bonus cible ; l'âge et le grade (facultatifs), la retraite complémentaire du calcul de paie."""
         if not isinstance(payload, dict):
             raise ValueError("La simulation doit être un objet.")
         fr = number(payload.get("fr_mensuel"), "FR mensuel", optional=True)
         iv = number(payload.get("iv_mensuel"), "IV mensuel", optional=True)
-        profil = self._profil_paie(number(payload.get("age"), "Âge", optional=True))
+        profil = self._profil_paie(number(payload.get("age"), "Âge", optional=True), payload.get("grade"))
         brut = number(payload.get("brut"), "Salaire brut annuel")
         # Un salaire net mensuel global tapé (net + FR + IV, depuis le 09/12/2026) : on cherche le brut annuel qui le
         # donne, avec le FR et l'IV de la cible (paie.net_vers_brut, la recherche de la macro « Brut depuis net »).
@@ -790,6 +797,14 @@ class DecisionEngine:
         entite_cle = key(ligne.get(self.col_entite)) if self.col_entite else ""
         profil = {"job_family": ligne.Job_Family, "niveau": ligne.Niveau, "seniority": nombre(ligne.get("Anciennete")),
                   "entite": entite_cle}
+        # Le grade de paie (depuis le 10/12/2026, colonne Grade, facultative) : il donne la classe du calcul de
+        # paie. Un grade illisible dans le fichier ne bloque pas la fiche : la case reste vide, et le calcul prend
+        # la classe de config/paie.yaml, comme sans grade.
+        try:
+            grade = paie.lire_grade(ligne.get("Grade"))
+        except ValueError:
+            grade = None
+        profil["grade"] = grade[0] if grade else ""
         for field in self.fields:
             valeur = ligne.get(field["name"])
             if field["kind"] == "choice":
@@ -829,7 +844,7 @@ class DecisionEngine:
                 montants[cle_montant], sources[cle_montant] = 0, "sans barème"
         fr, iv = montants["fr"], montants["iv"]
         actuelle = calcul_simple(mad(salaire), fr, iv, self._taux(ligne.Niveau), self.paie_parametres,
-                                 self._profil_paie(pd.to_numeric(ligne.get("Age"), errors="coerce")))
+                                 self._profil_paie(pd.to_numeric(ligne.get("Age"), errors="coerce"), profil["grade"]))
         # Ses comparables aujourd'hui : même entité et même poste, sinon même entité et même niveau, sans lui.
         comparables = self._comparables(entite_cle, ligne.Niveau, poste, ligne.Matricule)
         # La proposition sans changement de profil (revue annuelle) : pas de saut de poste, S_ML = salaire actuel.

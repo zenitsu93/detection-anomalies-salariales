@@ -30,7 +30,8 @@ CONFIG = Path("config") / "paie.yaml"
 @dataclass
 class Profil:
     """Ce que le calcul lit en plus du brut, du FR et de l'IV. Les valeurs par défaut viennent de
-    config/paie.yaml (profil_defaut). classe = les deux premiers chiffres du grade Excel (06 pour 0602)."""
+    config/paie.yaml (profil_defaut). classe = les deux premiers chiffres du grade Excel (06 pour 0602) : celle
+    du grade de la personne quand il est connu (lire_grade), sinon celle de config/paie.yaml."""
     classe: int = 6
     age: float = 35
     titulaire: bool = True
@@ -39,6 +40,35 @@ class Profil:
     # 0, 1 ou 2 ; None = choisie selon l'âge, comme la case vide de l'Excel.
     option_retraite: int | None = None
     annee: int = 2026
+    # L'échelon (les deux derniers chiffres du grade, 02 pour 0602), depuis le 10/12/2026. Gardé pour être
+    # affiché, mais le calcul ne s'en sert pas : l'Excel non plus (seule la classe y compte).
+    echelon: str | None = None
+
+
+def lire_grade(valeur):
+    """Le grade de paie, écrit comme dans le simulateur Excel : 4 chiffres, la classe puis l'échelon (0602 =
+    classe 6, échelon 02). Demande du 10/12/2026 : le grade est une colonne à part du fichier des salariés, à
+    côté du niveau (ce ne sont pas la même chose).
+    Renvoie (grade sur 4 chiffres, classe, échelon), ou None pour une case vide.
+    Pourquoi accepter 602 : Excel enlève le 0 de tête d'un grade saisi comme un nombre ; on le remet.
+    ValueError si ce n'est pas un grade (lettres, plus de 4 chiffres, classe 00)."""
+    if valeur is None or (isinstance(valeur, float) and valeur != valeur):
+        return None
+    if isinstance(valeur, (int, float)):
+        if float(valeur) != int(valeur):
+            raise ValueError(f"Grade illisible : {valeur}. Attendu : 4 chiffres, par exemple 0602.")
+        texte = str(int(valeur))
+    else:
+        texte = str(valeur).strip().replace(" ", "")
+    if texte == "":
+        return None
+    if not texte.isdigit() or len(texte) > 4:
+        raise ValueError(f"Grade illisible : {valeur}. Attendu : 4 chiffres, par exemple 0602.")
+    texte = texte.zfill(4)
+    classe = int(texte[:2])
+    if classe == 0:
+        raise ValueError(f"Grade illisible : {valeur}. La classe (les deux premiers chiffres) ne peut pas être 00.")
+    return texte, classe, texte[2:]
 
 
 @dataclass
