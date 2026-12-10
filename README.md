@@ -338,7 +338,7 @@ Le projet repart du code d'origine et le réécrit fichier par fichier. La chron
 </details>
 
 <details>
-<summary><b>Décembre 2026</b> (6 commits)</summary>
+<summary><b>Décembre 2026</b> (8 commits)</summary>
 
 <blockquote>
 <details>
@@ -357,11 +357,13 @@ Le projet repart du code d'origine et le réécrit fichier par fichier. La chron
 
 <blockquote>
 <details>
-<summary>Semaine du 7 au 13 décembre (1 commit)</summary>
+<summary>Semaine du 7 au 13 décembre (3 commits)</summary>
 
 | Commit | Titre | En bref |
 | --- | --- | --- |
 | [`b871221`](https://github.com/zenitsu93/detection-anomalies-salariales/commit/b87122109bfbada641a26185634049edf1b6d883) | docs: décrire les fichiers d'entrée colonne par colonne, en tête du README | `README.md` : 07/12. Une partie « Les fichiers à préparer » ouvre la page : pour chacun des cinq fichiers de `input/`, la liste de ses colonnes et leur contenu, pour préparer de vraies données. Le même jour, dans l'aide à la décision, le calcul du salaire final est écrit avec des mots courants (5777602) et la figure donne l'écart VR, l'écart au Mid en pourcentage, au lieu du compa-ratio (f53d206). |
+| [`7205074`](https://github.com/zenitsu93/detection-anomalies-salariales/commit/72050748745fc59e47b23776dd65512152edcb9f) | feat: vrai calcul de paie (simulateur Excel) et avant / après dans l'aide à la décision (#8) | `decision_support/paie.py` : 09/12. Le net n'est plus un simple pourcentage du brut : il refait le calcul du simulateur de paie Excel (cotisations, frais professionnels, IR, charges patronales), avec les taux lus dans le simulateur déposé dans `input/` (hors GitHub). Un FR ou un IV changé montre l'ancien montant et le nouveau, à garder ou à annuler. Le même jour, le net devient une case où taper un montant, le brut suit (c66d448), puis seul le « Salaire net mensuel global » reste, modifiable, la ligne « Salaire net mensuel » est retirée (cfd95b9). |
+| [`8e23f5b`](https://github.com/zenitsu93/detection-anomalies-salariales/commit/8e23f5b7b6ae9af5fd86ed5372a529c73ddcc8f7) | feat: le grade de paie, à côté du niveau, choisit la classe du calcul du net | `decision_support/`, `input/employes.xlsx` : 10/12. Une colonne `Grade` (grade de paie, `0602` = classe 6, échelon 02), à part du niveau, et une case « Grade » dans le profil. La classe choisit la retraite complémentaire du calcul du net (avant : classe 6 pour tout le monde). Recopié dans `outils_remuneration/`. |
 
 </details>
 </blockquote>
