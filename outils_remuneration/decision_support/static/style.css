@@ -369,6 +369,22 @@ footer { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); 
 .recu-calc .recu-total { margin-top: 3px; padding-top: 4px; border-top: 1px dashed var(--line); font-weight: 700; }
 .recu-bornage { color: var(--warn); }
 .recu-bornage.hors-grille { color: var(--error); }
+/* Le calcul replié (depuis le 10/12/2026) : une ligne cliquable, le titre puis le résultat (S_Final). Déplié, son
+   détail prend la place de la figure (.calcul-ouvert), pour que la page tienne sur un écran 1366 × 768. */
+.sim.deux > .verdict.recu { padding-top: 6px; padding-bottom: 6px; }
+.recu-bascule { display: flex; align-items: center; gap: 8px; width: 100%; height: auto; padding: 0; text-align: left;
+  font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.recu-bascule .situation { margin: 0; }
+.recu-bascule:hover .situation, .recu-bascule:focus-visible .situation { color: var(--brand-dark); text-decoration: underline; }
+.recu-bascule:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+.recu-chevron { display: inline-block; width: 10px; color: var(--muted); transition: transform .15s; }
+.recu-bascule[aria-expanded="true"] .recu-chevron { transform: rotate(90deg); }
+.recu-resume { margin-left: auto; font-weight: 700; white-space: nowrap; }
+/* L'indice de S_Final ne doit pas grandir la ligne. */
+.recu-resume sub { line-height: 0; }
+.recu-bascule[aria-expanded="true"] .recu-resume { display: none; }
+#recu-detail { margin-top: 4px; }
+.sim.deux.calcul-ouvert > .verdict.recu:not([hidden]) ~ .ruler-card { display: none; }
 
 /* ---------- Avant / après (concept A, depuis le 09/12/2026) ---------- */
 /* Un FR ou un IV tapé et pas encore gardé : sur chaque ligne touchée, l'ancien montant barré, l'écart, le nouveau.
@@ -387,3 +403,30 @@ footer { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); 
 .bouton-garder { color: #fff; background: var(--ok); border: 1px solid var(--ok); }
 .bouton-garder:hover { filter: brightness(1.1); }
 .badge-impose { display: inline-block; margin-left: 4px; padding: 0 7px; font-size: 11px; line-height: 16px; color: var(--faint); border: 1px dashed var(--faint); border-radius: 9px; }
+
+/* ---------- Tenir sur un écran 1366 × 768 (10/12/2026) ----------
+   Les lignes du calcul de paie (cotisations, IR, coût employeur, 09/12/2026) et le calcul de la proposition
+   faisaient dépasser la page d'un salarié. Sur un petit écran (--gain = 0), les marges, les lignes des tableaux
+   et les pistes de la figure se resserrent ; elles reprennent leur taille d'avant dès que l'écran est plus haut
+   (environ 110 pixels de plus). Rien n'est retiré. */
+main { padding-top: min(6px + var(--gain) * .04, 10px); padding-bottom: min(4px + var(--gain) * .08, 12px); }
+.panel { margin-bottom: min(6px + var(--gain) * .04, 10px); }
+.travail .panel { margin-bottom: 0; }
+.travail { gap: min(6px + var(--gain) * .04, 10px) 10px; }
+.verdict { padding-top: min(6px + var(--gain) * .04, 10px); padding-bottom: min(6px + var(--gain) * .04, 10px); }
+.verdict-profile { margin-bottom: min(3px + var(--gain) * .03, 6px); }
+.lignes { margin-top: min(3px + var(--gain) * .03, 6px); }
+.lignes th, .lignes td { height: min(22px + var(--gain) * .1, 50px); }
+.lignes th .propose { line-height: min(12px + var(--gain) * .01, 13px); }
+.sim.deux > .verdict.recu { padding-top: min(3px + var(--gain) * .03, 6px); padding-bottom: min(3px + var(--gain) * .03, 6px); }
+.ruler-card { padding-top: min(4px + var(--gain) * .06, 10px); padding-bottom: min(4px + var(--gain) * .06, 10px); }
+.legend { margin-top: min(3px + var(--gain) * .03, 6px); padding-top: min(3px + var(--gain) * .03, 6px); }
+/* Les pistes de la figure : 54 pixels suffisent à l'étiquette du bas (top 40 + 14). */
+.sim.deux .fig-piste { height: min(54px + var(--gain) * .04, 58px); }
+.sim.deux .fig-nom, .sim.deux .fig-stat { min-height: min(54px + var(--gain) * .04, 58px); }
+.sim.deux .fig-piste.haute { height: min(68px + var(--gain) * .04, 72px); }
+/* Nouveau collaborateur : chaque ligne du détail à sa hauteur (avant : toutes à la hauteur de la plus haute, celle du
+   net global et de sa note sur deux lignes, ce qui faisait dépasser l'écran). Sur un grand écran, la place libre se
+   répartit entre elles (align-content: stretch). */
+.tuiles { grid-auto-rows: auto; align-content: stretch; }
+.tuile { padding-top: min(5px + var(--gain) * .02, 7px); padding-bottom: min(5px + var(--gain) * .02, 7px); }

@@ -68,6 +68,8 @@ Sous les situations, la figure a deux lignes sur **la même échelle en MAD** (c
 
 Sans cible (rien de modifié), la figure montre la grille et les comparables du salarié avec son seul salaire actuel. Sous la figure, les comparables retenus, la fourchette de négociation et la place du salaire restent écrits en clair.
 
+**Tenir sur un écran 1366 × 768** (depuis le 10/12/2026) : entre les deux situations et la figure, le calcul du salaire proposé (ancrages, formule, bornage) est **replié** sur une ligne, « Comment le salaire proposé est calculé », avec son résultat S_Final à droite. Un clic le déplie **à la place de la figure** ; un autre clic revient à la figure. Déplié, il ne tient pas sur un petit écran : la page défile alors. Sur un petit écran, les marges, les lignes des tableaux et les pistes de la figure se resserrent un peu ; sur un écran plus haut, elles reprennent leur taille.
+
 ### Nouveau collaborateur : la mise en page (depuis le 03/12/2026)
 
 Concept B, retenu le 03/12/2026 parmi trois aperçus : à gauche le salaire prédit puis le détail des montants en tableau, une ligne par montant (le FR et l'IV annuels, à saisir, sont surlignés) ; à droite la figure, plus grande. Le package se lit comme le tableau d'un salarié, et tout tient sur un écran.

@@ -632,6 +632,7 @@ function renderProposition(p) {
   const corps = $('recu-corps');
   if (!p || !p.available) {
     $('recu-pairs').textContent = '';
+    $('recu-resume').textContent = '';
     corps.replaceChildren(node('p', p ? p.reason : 'Pas de proposition pour ce profil.', 'predicted-note'));
     return;
   }
@@ -683,9 +684,22 @@ function renderProposition(p) {
   l4.append(gauche, node('span', '= ' + mad(p.final)));
   calc.append(l1, l2, l3, l4);
   if (p.bornage) calc.append(node('p', `Bornage : ${p.bornage}.`, 'recu-bornage' + (p.hors_grille ? ' hors-grille' : '')));
-  // Le salaire proposé s'écrit en grand dans la situation cible (option 2 du 04/12/2026), pas ici.
+  // Le salaire proposé s'écrit en grand dans la situation cible (option 2 du 04/12/2026), pas ici. Sur la ligne
+  // du calcul replié, seulement le résultat.
+  $('recu-resume').replaceChildren(sous('S', 'Final'), ` = ${mad(p.final)}`);
   corps.replaceChildren(node('p', 'Ancrages', 'recu-sec'), ...lignes, node('p', 'Calcul', 'recu-sec'), calc);
 }
+// Le calcul se replie (demande du 10/12/2026) : déplié, il ne tient pas sur un écran 1366 × 768 avec les deux
+// situations et la figure. Replié, une ligne avec S_Final ; déplié, le détail prend la place de la figure.
+// Le choix reste le même d'un salarié à l'autre, jusqu'au rechargement de la page.
+let recuOuvert = false;
+function montrerRecu() {
+  // La figure ne s'efface que si le calcul est bien affiché (voir .calcul-ouvert dans style.css).
+  $('recu-bascule').setAttribute('aria-expanded', String(recuOuvert));
+  $('recu-detail').hidden = !recuOuvert;
+  $('sim').classList.toggle('calcul-ouvert', recuOuvert);
+}
+$('recu-bascule').addEventListener('click', () => { recuOuvert = !recuOuvert; montrerRecu(); });
 // La situation cible EST la proposition salariale (demande du 04/12/2026) : son salaire brut est le salaire proposé
 // (S_Final). propose : ce montant, ou null s'il n'y a pas de proposition (pas de grille, profil incomplet).
 let propose = null;
@@ -751,6 +765,7 @@ function renderSalarie(data, message, modifiees) {
   $('sim').classList.toggle('seule', !modifiees);
   $('proposition').hidden = !(modifiees && prop);
   renderProposition(prop);
+  montrerRecu();
   $('cible-title').hidden = $('cible-lignes').hidden = false;
   $('cible-title').textContent = 'Situation cible';
   $('bloc-predit').hidden = false;

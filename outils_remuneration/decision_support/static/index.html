@@ -119,10 +119,18 @@
             <!-- Le calcul de la proposition salariale (depuis le 04/12/2026, option 2) : α, les ancrages avec leurs formules
                  et leurs valeurs, puis le calcul. Le salaire proposé lui-même est le grand chiffre de la situation cible.
                  Salarié : en pleine largeur sous les deux situations ; nouveau collaborateur : au-dessus de la figure. -->
+            <!-- Replié par défaut (demande du 10/12/2026) : déplié, il ne tient pas sur un écran 1366 × 768 avec les deux
+                 situations et la figure. Une ligne avec le résultat ; un clic déplie le détail à la place de la figure,
+                 un autre clic revient à la figure. -->
             <div id="proposition" class="verdict recu" hidden>
-              <h3 class="situation">Comment le salaire proposé est calculé</h3>
-              <p class="verdict-profile" id="recu-pairs"></p>
-              <div id="recu-corps"></div>
+              <button type="button" class="recu-bascule" id="recu-bascule" aria-expanded="false" aria-controls="recu-detail">
+                <span class="recu-chevron" aria-hidden="true">▸</span><span class="situation">Comment le salaire proposé est calculé</span>
+                <span class="recu-resume" id="recu-resume"></span>
+              </button>
+              <div id="recu-detail" hidden>
+                <p class="verdict-profile" id="recu-pairs"></p>
+                <div id="recu-corps"></div>
+              </div>
             </div>
             <!-- Sous les situations : la figure (depuis le 03/12/2026, concept A). Deux lignes sur la même échelle en
                  MAD : la grille du poste (Min, Mid, Max), puis les comparables (P25, médiane, P75) avec la fourchette
