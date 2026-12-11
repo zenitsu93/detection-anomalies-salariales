@@ -319,7 +319,7 @@ function renderFlag(r) {
 // (net + FR et IV mensuels). Le bonus cible et le total cash ne s'affichent plus depuis le 03/12/2026.
 // Exemple : brut 384 314, FR annuel 24 000, IV annuel 36 000 -> référence 444 314, net 20 560, net global 25 560.
 // Depuis le 09/12/2026, le net vient du vrai calcul de paie (simulateur Excel, decision_support/paie.py), et trois
-// lignes s'ajoutent : l'IR mensuel, les cotisations salariales mensuelles et le coût employeur annuel. Sans le
+// lignes s'ajoutent : l'IR mensuel, les cotisations salariales mensuelles et le salaire social annuel estimé (le coût employeur). Sans le
 // simulateur dans input/, ces trois lignes disent « Non disponible » et le net reste provisoire.
 const LIGNES = [['brut', 'Salaire brut annuel'], ['fr_annuel', 'FR annuel'], ['iv_annuel', 'IV annuel'],
   ['reference', 'Salaire annuel de référence'],
@@ -327,7 +327,7 @@ const LIGNES = [['brut', 'Salaire brut annuel'], ['fr_annuel', 'FR annuel'], ['i
   // Plus de ligne « Salaire net mensuel » (retirée le 09/12/2026 à la demande de l'utilisateur) : le net global
   // (net + FR + IV) suffit, et c'est lui qu'on modifie.
   ['net_global', 'Salaire net mensuel global'],
-  ['cout_employeur', 'Coût employeur annuel']];
+  ['cout_employeur', 'Salaire social annuel estimé']];
 // La situation cible : les cellules de montant (pour les remplir) et les deux cases FR / IV mensuels.
 let cellules = {}, cibleSim = null, revisionCible = 0;
 function renderActuelle() {
@@ -411,7 +411,7 @@ const TUILES = [
   {cle: 'cotisations_mensuelles', nom: 'Cotisations salariales mensuelles', note: 'CNSS, mutuelle, CIMR, assurances'},
   {cle: 'ir_mensuel', nom: 'IR mensuel', note: 'Barème de l’année du simulateur'},
   {cle: 'net_global', nom: 'Salaire net mensuel global', note: 'Brut − cotisations − IR, + FR et IV mensuels. Tape un montant : le brut suit', net: true},
-  {cle: 'cout_employeur', nom: 'Coût employeur annuel', note: 'Brut + FR + IV + charges patronales'}];
+  {cle: 'cout_employeur', nom: 'Salaire social annuel estimé', note: 'Brut + FR + IV + charges patronales'}];
 function construireTuiles() {
   cellules = {};
   // Une seule présentation à la fois : le tableau du mode salarié est vidé (ses cases FR / IV ont les mêmes noms).
