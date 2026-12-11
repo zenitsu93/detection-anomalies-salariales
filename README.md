@@ -338,7 +338,7 @@ Le projet repart du code d'origine et le réécrit fichier par fichier. La chron
 </details>
 
 <details>
-<summary><b>Décembre 2026</b> (9 commits)</summary>
+<summary><b>Décembre 2026</b> (11 commits)</summary>
 
 <blockquote>
 <details>
@@ -357,7 +357,7 @@ Le projet repart du code d'origine et le réécrit fichier par fichier. La chron
 
 <blockquote>
 <details>
-<summary>Semaine du 7 au 13 décembre (4 commits)</summary>
+<summary>Semaine du 7 au 13 décembre (6 commits)</summary>
 
 | Commit | Titre | En bref |
 | --- | --- | --- |
@@ -365,6 +365,8 @@ Le projet repart du code d'origine et le réécrit fichier par fichier. La chron
 | [`7205074`](https://github.com/zenitsu93/detection-anomalies-salariales/commit/72050748745fc59e47b23776dd65512152edcb9f) | feat: vrai calcul de paie (simulateur Excel) et avant / après dans l'aide à la décision (#8) | `decision_support/paie.py` : 09/12. Le net n'est plus un simple pourcentage du brut : il refait le calcul du simulateur de paie Excel (cotisations, frais professionnels, IR, charges patronales), avec les taux lus dans le simulateur déposé dans `input/` (hors GitHub). Un FR ou un IV changé montre l'ancien montant et le nouveau, à garder ou à annuler. Le même jour, le net devient une case où taper un montant, le brut suit (c66d448), puis seul le « Salaire net mensuel global » reste, modifiable, la ligne « Salaire net mensuel » est retirée (cfd95b9). |
 | [`8e23f5b`](https://github.com/zenitsu93/detection-anomalies-salariales/commit/8e23f5b7b6ae9af5fd86ed5372a529c73ddcc8f7) | feat: le grade de paie, à côté du niveau, choisit la classe du calcul du net | `decision_support/`, `input/employes.xlsx` : 10/12. Une colonne `Grade` (grade de paie, `0602` = classe 6, échelon 02), à part du niveau, et une case « Grade » dans le profil. La classe choisit la retraite complémentaire du calcul du net (avant : classe 6 pour tout le monde). Recopié dans `outils_remuneration/`. |
 | [`a9deab3`](https://github.com/zenitsu93/detection-anomalies-salariales/commit/a9deab3c5a65caf6369db39cdbe94056a45ff5f6) | fix: l'aide à la décision tient sur un écran 1366 × 768 | `decision_support/static/` : 10/12. Sur un portable courant, la page dépassait. Le détail du calcul du salaire proposé est replié sur une ligne (salaire final à droite), un clic l'ouvre à la place de la figure ; sur un petit écran, marges et tableaux sont un peu resserrés, sans rien retirer. Recopié dans `outils_remuneration/`. |
+| [`1477a0e`](https://github.com/zenitsu93/detection-anomalies-salariales/commit/1477a0eb4879486f656d3ede80962c8576cb74cb) | fix: la ligne « Coût employeur annuel » s'appelle « Salaire social annuel estimé », comme dans l'Excel | `decision_support/static/` : 11/12. Même calcul (brut + FR + IV + charges patronales), mais sous le nom de l'Excel, pour retrouver la ligne quand on compare les deux. Recopié dans `outils_remuneration/`. |
+| [`917e082`](https://github.com/zenitsu93/detection-anomalies-salariales/commit/917e082bb56329d6f793c648d22f7dd0cda1b9df) | feat: le grade suit le niveau quand on change le niveau dans le profil | `decision_support/static/` : 11/12. Passer du niveau 7 au niveau 5 change le grade 0702 en 0502 (l'échelon reste). Avant, la classe 7 restait, avec sa retraite complémentaire obligatoire : le net ne collait plus à l'Excel. Un grade tapé à la main n'est pas touché. Recopié dans `outils_remuneration/`. |
 
 </details>
 </blockquote>
