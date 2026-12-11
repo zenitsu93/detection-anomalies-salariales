@@ -93,6 +93,7 @@ function ecrit(champ, valeur) {
 // Remet dans le formulaire le profil reçu du serveur. Le métier d'abord : c'est lui qui donne la
 // liste des niveaux.
 function remplir(profil) {
+  gradeTape = false;
   $('job').value = profil.job_family;
   updateNiveaux();
   for (const champ of champs()) {
@@ -102,13 +103,29 @@ function remplir(profil) {
 // Dès qu'on touche une case : les cases modifiées sont remarquées, et le résultat affiché, qui est
 // encore celui d'avant, pâlit. Le calcul repart quand la case est validée (événement change).
 // Pourquoi pas à chaque touche : « 12 » passerait par « 1 », une ancienneté qu'on n'a pas voulue.
-form.addEventListener('input', () => {
+// Le grade suit le niveau (demande du 11/12/2026) : changer le niveau change la classe du grade (les deux premiers
+// chiffres), l'échelon reste le même. Sans échelon connu (grade vide), l'échelon 01.
+// Pourquoi : sans ça, un salarié passé du niveau 7 au niveau 5 gardait le grade 0702, donc la classe 7 et sa
+// retraite complémentaire obligatoire, et le calcul du net ne collait plus au simulateur Excel rempli en classe 5.
+// Exemple : grade 0702, niveau 7 -> 5 : grade 0502. Retour au niveau 7 : 0702.
+// Un grade tapé à la main n'est plus touché (gradeTape), jusqu'au prochain salarié ou au retour à la situation actuelle.
+// Un niveau qui n'est pas un nombre de 1 à 99 ne change rien.
+let gradeTape = false;
+function gradeSuitNiveau() {
+  const niveau = $('niveau').value.trim();
+  if (gradeTape || !/^\d{1,2}$/.test(niveau) || Number(niveau) === 0) return;
+  const actuel = $('grade').value.trim(), echelon = /^\d{4}$/.test(actuel) ? actuel.slice(2) : '01';
+  $('grade').value = niveau.padStart(2, '0') + echelon;
+}
+form.addEventListener('input', event => {
+  if (event.target === $('grade')) gradeTape = true;
   marquer();
   $('form-error').hidden = true;
   $('result').classList.add('stale');
 });
 form.addEventListener('change', event => {
   if (event.target === $('job')) { updateNiveaux(); marquer(); }
+  if (event.target === $('niveau')) { gradeSuitNiveau(); marquer(); }
   calculer();
 });
 const at = (el, name, value) => { el.style.setProperty(name, value + '%'); return el; };
@@ -964,6 +981,7 @@ function choisirMode(nouveauMode) {
   fermer();
   $('recherche').value = ''; $('lookup-error').hidden = true;
   form.reset();
+  gradeTape = false;
   if (meta) updateNiveaux();
   // Le tableau des montants repart de zéro (FR et IV vides pour un nouveau collaborateur).
   construireCible();
