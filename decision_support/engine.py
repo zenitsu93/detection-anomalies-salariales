@@ -287,6 +287,16 @@ def key(value):
     return text[:-2] if text.endswith(".0") else text
 
 
+def cle_matricule(value):
+    """Un matricule tel qu'on le compare : sans espaces autour, en majuscules (« mat00045 » trouve
+    « Mat00045 »), et, s'il n'est fait que de chiffres, sans les zéros du début. Pourquoi (15/12/2026) :
+    dans Excel, un matricule 00012345 est souvent un nombre affiché avec des zéros ; il se lit alors
+    12345. Sans cela, taper 00012345 ne le trouvait pas. Avec, 00012345 et 12345 désignent le même salarié,
+    que le fichier l'écrive en texte ou en nombre."""
+    texte = key(value).upper()
+    return (texte.lstrip("0") or "0") if texte.isdigit() else texte
+
+
 class DecisionEngine:
     def __init__(self, employees, bands, market, rules, detection=None, taux=None, bareme=None, proposition=None):
         self.rules = dict(rules)
@@ -346,7 +356,7 @@ class DecisionEngine:
         """Range le tableau de la détection par matricule, en majuscules, pour que « mat00045 » trouve
         « Mat00045 »."""
         if detection is not None and "Matricule" in detection:
-            self.detection = {key(ligne["Matricule"]).upper(): ligne for ligne in detection.to_dict("records")}
+            self.detection = {cle_matricule(ligne["Matricule"]): ligne for ligne in detection.to_dict("records")}
 
     def _model_fields(self):
         """Les champs du profil à saisir : les colonnes que lit le modèle, sauf celles que
@@ -427,8 +437,9 @@ class DecisionEngine:
         # Même lecture que src/anomaly_pretraitement.py : les fichiers d'entrée sont des fichiers Excel.
         # Le code poste se lit en texte (format AWB0002824) : un code tout en chiffres deviendrait sinon un nombre, sans ses zéros.
         # Le grade de paie aussi (depuis le 10/12/2026) : 0602 lu comme un nombre deviendrait 602.
+        # Le matricule aussi (15/12/2026) : écrit en texte (00012345), il garde ses zéros.
         def read(name):
-            return pd.read_excel(root / "input" / name, dtype={"Code_Poste": str, "Grade": str})
+            return pd.read_excel(root / "input" / name, dtype={"Code_Poste": str, "Grade": str, "Matricule": str})
 
         market = read("market.xlsx") if (root / "input" / "market.xlsx").exists() else None
         # La table des taux de bonus est facultative : sans elle, le bonus cible est « Non disponible ».
@@ -447,7 +458,7 @@ class DecisionEngine:
         # dans Excel. La page dira alors que la priorité n'est pas disponible.
         def lire():
             try:
-                engine.lire_detection(pd.read_excel(root / "output" / "detection" / "anomalies.xlsx", usecols=lambda c: c in DETECTION))
+                engine.lire_detection(pd.read_excel(root / "output" / "detection" / "anomalies.xlsx", usecols=lambda c: c in DETECTION, dtype={"Matricule": str}))
             except (OSError, ValueError):
                 pass
             engine.detection_prete = True
@@ -495,7 +506,7 @@ class DecisionEngine:
             return {"available": False, "reason": "Choisir l'entité dans le profil pour voir les comparables."}
         base = self.employees.loc[self.employees[self.col_entite] == key(entite)]
         if exclure is not None and "Matricule" in base:
-            base = base.loc[base.Matricule.map(key).str.upper() != key(exclure).upper()]
+            base = base.loc[base.Matricule.map(cle_matricule) != cle_matricule(exclure)]
         groupes = []
         if poste and self.col_poste:
             groupes.append(("même entité et même poste", base.loc[base[self.col_poste] == key(poste)]))
@@ -530,7 +541,7 @@ class DecisionEngine:
         """La ligne du fichier pour un matricule, ou None."""
         if matricule is None or "Matricule" not in self.employees:
             return None
-        lignes = self.employees.loc[self.employees.Matricule.map(key).str.upper() == key(matricule).upper()]
+        lignes = self.employees.loc[self.employees.Matricule.map(cle_matricule) == cle_matricule(matricule)]
         return None if lignes.empty else lignes.iloc[0]
 
     def _reference(self, table, profile, columns):
@@ -654,7 +665,7 @@ class DecisionEngine:
         for colonne, valeur in zip(entites, valeurs):
             base = base.loc[base[colonne].map(key) == valeur]
         if ligne is not None and "Matricule" in base:
-            base = base.loc[base.Matricule.map(key).str.upper() != key(ligne.Matricule).upper()]
+            base = base.loc[base.Matricule.map(cle_matricule) != cle_matricule(ligne.Matricule)]
         groupes = []
         for critere in self.prop["pairs_ordre"]:
             if critere == "poste" and poste and self.col_poste:
@@ -767,8 +778,13 @@ class DecisionEngine:
         cle = sans_accent(key(texte))
         if not cle or self.recherche is None:
             return {"matricules": []}
+        # Un texte tout en chiffres se cherche sans ses zéros du début (voir cle_matricule) : 00012345 trouve
+        # le matricule 12345 qu'Excel a lu comme un nombre, et toujours 00012345 s'il est écrit en texte.
+        if cle.isdigit() and cle.lstrip("0"):
+            cle = cle.lstrip("0")
         trouves = self.recherche[self.recherche.cle.str.contains(cle, regex=False)]
-        trouves = trouves.assign(debut=~trouves.matricule.map(sans_accent).str.startswith(cle)).sort_values(["debut", "matricule"])
+        debut = trouves.matricule.map(lambda m: sans_accent(m).lstrip("0")).str.startswith(cle.lstrip("0") or cle)
+        trouves = trouves.assign(debut=~debut).sort_values(["debut", "matricule"])
         return {"matricules": trouves.head(limite)[["matricule", "nom", "detail"]].to_dict("records")}
 
     def salarie(self, matricule):
@@ -777,13 +793,13 @@ class DecisionEngine:
         Le salaire prédit n'est pas calculé ici : pour un salarié qu'on connaît, la situation actuelle est
         celle du fichier. La page le demande seulement quand une case du profil est modifiée (situation
         cible), exactement comme pour un profil saisi à la main."""
-        cle = key(matricule).upper()
+        cle = cle_matricule(matricule)
         if not cle:
             raise ValueError("Saisir un matricule.")
         base = self.regression_base
         if "Matricule" not in base:
             raise ValueError("Le fichier des salariés n'a pas de colonne Matricule.")
-        lignes = base.loc[base.Matricule.map(key).str.upper() == cle]
+        lignes = base.loc[base.Matricule.map(cle_matricule) == cle]
         if lignes.empty:
             # Un salarié dont le salaire est illisible n'est pas gardé au démarrage : il n'est pas trouvé non plus.
             raise ValueError(f"Matricule introuvable : {key(matricule)}.")
