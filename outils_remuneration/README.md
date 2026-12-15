@@ -47,7 +47,7 @@ Les quatre derniers n'existent pas dans un dossier tout neuf : ils sont créés 
 
 ## Les fichiers à préparer
 
-Cinq fichiers Excel, à déposer dans `input/` avec exactement ces noms. Les noms de colonnes s'écrivent exactement comme ci-dessous ; l'ordre des colonnes n'a pas d'importance. Les colonnes en gras sont indispensables.
+Cinq fichiers Excel, plus le simulateur de paie, à déposer dans `input/` avec exactement ces noms. Les noms de colonnes s'écrivent exactement comme ci-dessous ; l'ordre des colonnes n'a pas d'importance. Les colonnes en gras sont indispensables.
 
 ### `employes.xlsx` : une ligne par salarié
 
@@ -63,7 +63,7 @@ Cinq fichiers Excel, à déposer dans `input/` avec exactement ces noms. Les nom
 | `Job_Title` | intitulé du poste |
 | `Code_Poste` | code du poste, écrit comme dans `bareme_iv_fr.xlsx` |
 | **`Niveau`** | niveau du poste, en nombre |
-| **`Fixe_Annuel_MAD`** | salaire fixe annuel brut, en milliers de MAD |
+| **`Fixe_Annuel_MAD`** | salaire fixe annuel brut, en MAD (par exemple 221170) |
 | `FR_Mensuel` | frais de représentation par mois, en MAD (vide : repris du barème) |
 | `IV_Mensuel` | indemnité variable par mois, en MAD (vide : reprise du barème) |
 | `Age` | âge, en années |
@@ -82,9 +82,9 @@ Cinq fichiers Excel, à déposer dans `input/` avec exactement ces noms. Les nom
 | --- | --- |
 | **`Job_Family`** | métier |
 | **`Niveau`** | niveau |
-| **`Min`** | bas de la grille, en milliers de MAD par an |
-| **`Mid`** | milieu de la grille, en milliers de MAD par an |
-| **`Max`** | haut de la grille, en milliers de MAD par an |
+| **`Min`** | bas de la grille, en MAD par an |
+| **`Mid`** | milieu de la grille, en MAD par an |
+| **`Max`** | haut de la grille, en MAD par an |
 
 ### `market.xlsx` : le marché, une ligne par métier + niveau
 
@@ -92,7 +92,7 @@ Cinq fichiers Excel, à déposer dans `input/` avec exactement ces noms. Les nom
 | --- | --- |
 | **`Job_Family`** | métier |
 | **`Niveau`** | niveau |
-| **`Median`** | salaire médian du marché, en milliers de MAD par an |
+| **`Median`** | salaire médian du marché, en MAD par an |
 
 ### `taux_bonus.xlsx` : le bonus cible, une ligne par niveau (facultatif)
 
@@ -108,6 +108,10 @@ Cinq fichiers Excel, à déposer dans `input/` avec exactement ces noms. Les nom
 | **`Code_Poste`** | code du poste |
 | **`IV_Bareme`** | indemnité variable prévue, en MAD par mois |
 | **`FR_Bareme`** | frais de représentation prévus, en MAD par mois |
+
+### `Simulateur_de_Salaire_V2.xlsm` : le simulateur de paie (facultatif)
+
+Le simulateur de paie Excel, tel quel : rien à préparer, il suffit de le déposer sous ce nom. L'aide à la décision y lit les taux (cotisations, frais professionnels, IR) pour calculer le net. Il n'est pas sur GitHub (taux propres à l'entreprise) ; sans lui, le net est approximatif.
 
 ## L'interface : les trois outils
 

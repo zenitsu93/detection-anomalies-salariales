@@ -1,6 +1,6 @@
 # Les fichiers à préparer
 
-Cinq fichiers Excel, à déposer dans `input/` avec exactement ces noms. Les noms de colonnes s'écrivent exactement comme ci-dessous ; l'ordre des colonnes n'a pas d'importance. Les colonnes en gras sont indispensables.
+Cinq fichiers Excel, plus le simulateur de paie, à déposer dans `input/` avec exactement ces noms. Les noms de colonnes s'écrivent exactement comme ci-dessous ; l'ordre des colonnes n'a pas d'importance. Les colonnes en gras sont indispensables.
 
 ## `employes.xlsx` : une ligne par salarié
 
@@ -17,7 +17,7 @@ Cinq fichiers Excel, à déposer dans `input/` avec exactement ces noms. Les nom
 | `Code_Poste` | code du poste, écrit comme dans `bareme_iv_fr.xlsx` |
 | **`Niveau`** | niveau du poste, en nombre |
 | `Grade` | grade de paie sur 4 chiffres, la classe puis l'échelon (`0602` = classe 6, échelon 02), comme dans le simulateur de paie ; ce n'est pas le niveau. Sert au calcul du net dans l'aide à la décision (vide : la classe de `config/paie.yaml`) |
-| **`Fixe_Annuel_MAD`** | salaire fixe annuel brut, en milliers de MAD |
+| **`Fixe_Annuel_MAD`** | salaire fixe annuel brut, en MAD (par exemple 221170) |
 | `FR_Mensuel` | frais de représentation par mois, en MAD (vide : repris du barème) |
 | `IV_Mensuel` | indemnité variable par mois, en MAD (vide : reprise du barème) |
 | `Age` | âge, en années |
@@ -36,9 +36,9 @@ Cinq fichiers Excel, à déposer dans `input/` avec exactement ces noms. Les nom
 | --- | --- |
 | **`Job_Family`** | métier |
 | **`Niveau`** | niveau |
-| **`Min`** | bas de la grille, en milliers de MAD par an |
-| **`Mid`** | milieu de la grille, en milliers de MAD par an |
-| **`Max`** | haut de la grille, en milliers de MAD par an |
+| **`Min`** | bas de la grille, en MAD par an |
+| **`Mid`** | milieu de la grille, en MAD par an |
+| **`Max`** | haut de la grille, en MAD par an |
 
 ## `market.xlsx` : le marché, une ligne par métier + niveau
 
@@ -46,7 +46,7 @@ Cinq fichiers Excel, à déposer dans `input/` avec exactement ces noms. Les nom
 | --- | --- |
 | **`Job_Family`** | métier |
 | **`Niveau`** | niveau |
-| **`Median`** | salaire médian du marché, en milliers de MAD par an |
+| **`Median`** | salaire médian du marché, en MAD par an |
 
 ## `taux_bonus.xlsx` : le bonus cible, une ligne par niveau (facultatif)
 
@@ -62,6 +62,10 @@ Cinq fichiers Excel, à déposer dans `input/` avec exactement ces noms. Les nom
 | **`Code_Poste`** | code du poste |
 | **`IV_Bareme`** | indemnité variable prévue, en MAD par mois |
 | **`FR_Bareme`** | frais de représentation prévus, en MAD par mois |
+
+## `Simulateur_de_Salaire_V2.xlsm` : le simulateur de paie (facultatif)
+
+Le simulateur de paie Excel, tel quel : rien à préparer, il suffit de le déposer sous ce nom. L'aide à la décision y lit les taux (cotisations, frais professionnels, IR) pour calculer le net. Il n'est pas sur GitHub (taux propres à l'entreprise) ; sans lui, le net est approximatif.
 
 # Chronologie du projet
 
@@ -338,7 +342,7 @@ Le projet repart du code d'origine et le réécrit fichier par fichier. La chron
 </details>
 
 <details>
-<summary><b>Décembre 2026</b> (11 commits)</summary>
+<summary><b>Décembre 2026</b> (13 commits)</summary>
 
 <blockquote>
 <details>
@@ -371,6 +375,18 @@ Le projet repart du code d'origine et le réécrit fichier par fichier. La chron
 </details>
 </blockquote>
 
+<blockquote>
+<details>
+<summary>Semaine du 14 au 20 décembre (2 commits)</summary>
+
+| Commit | Titre | En bref |
+| --- | --- | --- |
+| [`a322845`](https://github.com/zenitsu93/detection-anomalies-salariales/commit/a3228451c4532a3a0baed8c5264ec5ad98636595) | feat: les montants sont en MAD partout, plus en milliers de MAD | `src/`, `decision_support/`, `visualisation/`, `config/rules.yaml`, `input/` : 15/12. Les fichiers d'entrée se lisent en MAD, tels qu'ils sortent du SIRH (221170 au lieu de 221,17), et tous les écrans affichent des MAD. Les planchers de salaire passent en MAD, l'aide à la décision ne multiplie plus par 1 000, la page d'exploration fait des tranches de 50 000 MAD. Mêmes priorités qu'avant, montants mille fois plus grands. Fichiers d'exemple et générateur convertis. Recopié dans `outils_remuneration/`. |
+| [`1be84ec`](https://github.com/zenitsu93/detection-anomalies-salariales/commit/1be84ecd91febd11976e9d6ef83cee832d284147) | fix: le matricule se trouve avec ou sans les zéros du début dans l'aide à la décision | `decision_support/` : 15/12. Excel lit souvent 00012345 comme le nombre 12345 : taper les zéros ne trouvait personne. Un matricule tout en chiffres se compare maintenant sans ses zéros du début, que le fichier l'écrive en texte ou en nombre. Recopié dans `outils_remuneration/`. |
+
+</details>
+</blockquote>
+
 </details>
 
 # Lancer le projet
@@ -396,7 +412,7 @@ Quand `(.venv)` s'affiche au début de la ligne, l'environnement est actif. Dans
 
 ## 2. Déposer les fichiers d'entrée
 
-Les fichiers vont dans `input/`, avec exactement ces noms (les deux derniers sont facultatifs) :
+Les fichiers vont dans `input/`, avec exactement ces noms (les trois derniers sont facultatifs) :
 
 ```text
 input/
@@ -404,7 +420,8 @@ input/
 ├── bands.xlsx     la grille interne : une ligne par métier + niveau
 ├── market.xlsx    le marché : une ligne par métier + niveau
 ├── taux_bonus.xlsx    le taux de bonus cible : une ligne par niveau
-└── bareme_iv_fr.xlsx  le barème de l'IV et du FR : une ligne par code poste
+├── bareme_iv_fr.xlsx  le barème de l'IV et du FR : une ligne par code poste
+└── Simulateur_de_Salaire_V2.xlsm  le simulateur de paie Excel, tel quel (hors GitHub)
 ```
 
 Les fichiers de `input/` qui sont sur GitHub sont fictifs ; de vraies données ne doivent jamais y être commitées : le dossier n'est pas protégé par `.gitignore`. Pour essayer le projet sans données réelles, fabriquer d'abord trois fichiers fictifs (10 000 salariés, dont quelques anomalies volontaires : salaires sous la grille ou très bas, matricules en double ; plus quelques salaires au-dessus de la grille, qui ne sont pas des anomalies et ne doivent pas remonter) :
