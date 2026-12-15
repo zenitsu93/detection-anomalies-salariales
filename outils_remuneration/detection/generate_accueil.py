@@ -97,7 +97,7 @@ def build_html(c: dict, lien_tableau: str, maintenant: datetime) -> str:
                 "Les salaires à traiter, par priorité, avec le signal de l'IA, le motif en clair et le coût "
                 "d'ajustement.",
                 [(nombre(c["critiques"]), "critiques", "alerte"), (nombre(c["majeures"]), "majeures"),
-                 (nombre(c["cout"]), "kMAD d'ajustement")],
+                 (nombre(c["cout"]), "MAD d'ajustement")],
                 "Ouvrir le tableau de bord")
         + carte(AIDE_DECISION, "accueil/decision.png", "Décision", 3, "Décider d'un salaire",
                 "Pour un métier, un niveau et un profil : le salaire prédit par le modèle et sa fourchette, "
@@ -174,7 +174,7 @@ footer {{ margin-top: 24px; font-size: 12px; color: var(--faint); }}
   <dl class="context">
     <div><dt>Effectif analysé</dt><dd>{nombre(c["effectif"])} salariés</dd></div>
     <div><dt>Dernière détection</dt><dd>{maintenant:%d/%m/%Y à %H:%M}</dd></div>
-    <div><dt>Montants</dt><dd>kMAD (milliers de MAD)</dd></div>
+    <div><dt>Montants</dt><dd>MAD</dd></div>
   </dl>
 </header>
 <main>

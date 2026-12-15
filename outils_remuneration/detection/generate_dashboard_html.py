@@ -80,8 +80,8 @@ SANS_ACTION = ["Info", "Outlier positif"]
 # pour l'IA. Trois teintes choisies pour rester distinctes, y compris pour un lecteur daltonien.
 SCORE_COLORS = {"RiskScore": "#9a5530", "Rule_Score": GOLD, "ML_AnomalyScore": "#3d6fa8"}
 
-# Les montants des fichiers d'entrée sont en kMAD (238.34 = 238 340 MAD) : c'est l'unité affichée.
-UNITE = "kMAD"
+# Les montants des fichiers d'entrée sont en MAD (238340 = 238 340 MAD) : c'est l'unité affichée.
+UNITE = "MAD"
 
 # Les deux recommandations qui coûtent, avec leur nom à l'écran et leur couleur : brun foncé pour la
 # remise au Min, brun clair pour le rapprochement du Mid (deux bruns, puisque ce sont deux montants).
@@ -446,7 +446,7 @@ footer {{ margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--line)
   <a class="brand" href="../../accueil.html" title="Revenir à l'écran d'accueil"><span class="brand-mark" aria-hidden="true"></span>Repères<span class="brand-sub">Détection des anomalies salariales</span></a>
   <dl class="context">
     <div><dt>Effectif analysé</dt><dd>{fmt_int(kpis['effectif'])} salariés</dd></div>
-    <div><dt>Montants</dt><dd>{UNITE} (milliers de MAD)</dd></div>
+    <div><dt>Montants</dt><dd>{UNITE}</dd></div>
     <div><dt>Généré le</dt><dd>{generated}</dd></div>
   </dl>
 </header>
@@ -917,7 +917,7 @@ const GRAPHES = {{
     const cost = vueDe('chart-cost').cost, d = choix['chart-cost'], costSets = cost.datasets;
     dessiner('chart-cost', costSets.map(s => ({{
       type: 'bar', orientation: 'h', name: s.label, y: cost.labels, x: s.data, customdata: s.n, marker: {{ color: s.color }},
-      hovertemplate: '%{{y}} · ' + s.label + '<br><b>%{{x:,.1f}} {UNITE}</b> (%{{customdata:,}} salariés)<extra></extra>',
+      hovertemplate: '%{{y}} · ' + s.label + '<br><b>%{{x:,.0f}} {UNITE}</b> (%{{customdata:,}} salariés)<extra></extra>',
     }})), barresH(cost.labels, H_RANGEE), H_RANGEE, p => {{
       const nom = cost.labels[p.pointNumber], action = costSets[p.curveNumber];
       showPopulation(nom + ' — ' + action.label, r => r[RIDX.Entite_N1] === nom && r[RIDX.Reco] === action.code, d);

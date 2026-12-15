@@ -230,11 +230,11 @@
     const k0 = o.tranches.map((_, i) => i).filter(i => sal[i].length), x = k0.map(i => o.tranches[i]);
     const traces = STATS.map(([nom, , couleur], k) => ({ type: 'bar', name: nom, x, y: k0.map(i => valeurs[k][i]), marker: { color: couleur },
       text: k0.map(i => fr(valeurs[k][i], 0)), textposition: 'outside', cliponaxis: false, textfont: { size: 11, color: K.ENCRE },
-      customdata: k0.map(i => sal[i].length), hovertemplate: `%{x} ans<br>${nom} : <b>%{y:,.1f} kMAD</b><br>%{customdata:,} salariés avec un salaire<extra></extra>` }));
+      customdata: k0.map(i => sal[i].length), hovertemplate: `%{x} ans<br>${nom} : <b>%{y:,.0f} MAD</b><br>%{customdata:,} salariés avec un salaire<extra></extra>` }));
     const L = sansTitre();
     L.barmode = 'group';
     Object.assign(L.xaxis, { type: 'category', showgrid: false, title: titreAxe(o.axe) });
-    L.yaxis.title = titreAxe('Fixe_Annuel_MAD (kMAD)');
+    L.yaxis.title = titreAxe('Fixe_Annuel_MAD (MAD)');
     const clic = p => ({ titre: `${o.nom} ${p.x} ans`, lignes: groupes[k0[p.pointNumber]] });
     montrer('g-' + o.id, traces, L, 460, clic, F.libelle(sel));
     const s = 's-' + o.id, lib = F.libelle(sel), avec = sal.reduce((a, v) => a + v.length, 0);
@@ -242,9 +242,9 @@
     if (!avec) return constat(s, `${lib} (${salaries(lignes.length)}) : aucun n'a à la fois ${o.quoi} et un salaire.`);
     const tranches = o.tranches.map((t, i) => ({ t, v: valeurs[0][i] })).filter(x => x.v !== null);
     const ex = extremes(tranches, x => x.v, 0), noms = t => enumerer(t.map(x => x.t + ' ans'));
-    const lecture = tranches.length < 2 ? ` Une seule tranche a des salariés : ${noms(tranches)} (${fr(tranches[0].v, 0)} kMAD de salaire moyen).`
-      : ex.egaux ? ` Même salaire moyen dans toutes les tranches (${fr(ex.haut[0].v, 0)} kMAD).`
-      : ` Salaire moyen le plus haut : ${noms(ex.haut)} (${fr(ex.haut[0].v, 0)} kMAD) ; le plus bas : ${noms(ex.bas)} (${fr(ex.bas[0].v, 0)} kMAD).`;
+    const lecture = tranches.length < 2 ? ` Une seule tranche a des salariés : ${noms(tranches)} (${fr(tranches[0].v, 0)} MAD de salaire moyen).`
+      : ex.egaux ? ` Même salaire moyen dans toutes les tranches (${fr(ex.haut[0].v, 0)} MAD).`
+      : ` Salaire moyen le plus haut : ${noms(ex.haut)} (${fr(ex.haut[0].v, 0)} MAD) ; le plus bas : ${noms(ex.bas)} (${fr(ex.bas[0].v, 0)} MAD).`;
     // Sans filtre de niveau, une tranche peut sembler mieux payée seulement parce qu'elle compte plus de niveaux élevés : le constat le rappelle.
     const conseil = sel.niveau === null || sel.niveau.length > 1
       ? ' Plusieurs niveaux sont mélangés : choisir un seul niveau dans le filtre pour comparer des salariés de même niveau.' : '';
@@ -272,12 +272,12 @@
       moyennes[s] = v;
       return { type: 'bar', name: nomSexe(s), x, y: v, marker: { color: couleurSexe(s) }, text: v.map(m => m === null ? '' : fr(m, 0)),
         textposition: 'outside', cliponaxis: false, textfont: { size: 11, color: K.ENCRE }, customdata: g.map(x => x.length),
-        hovertemplate: `Niveau %{x} · ${nomSexe(s)}<br>Salaire moyen : <b>%{y:,.1f} kMAD</b><br>%{customdata:,} salariés<extra></extra>` };
+        hovertemplate: `Niveau %{x} · ${nomSexe(s)}<br>Salaire moyen : <b>%{y:,.0f} MAD</b><br>%{customdata:,} salariés<extra></extra>` };
     });
     const L = sansTitre();
     L.barmode = 'group';   // femmes et hommes d'un même niveau côte à côte, comme « Turnover par genre » dans la présentation
     Object.assign(L.xaxis, { type: 'category', showgrid: false, title: titreAxe('Niveau') });
-    L.yaxis.title = titreAxe('Salaire moyen (kMAD)');
+    L.yaxis.title = titreAxe('Salaire moyen (MAD)');
     const clic = p => { const s = ['F', 'M'][p.curveNumber]; return { titre: `${nomSexe(s)}, niveau ${p.x}`, lignes: groupe(s, niveaux[p.pointNumber]) }; };
     montrer('g-salaire-sexe', traces, L, 460, clic, F.libelle(sel));
     const lib = F.libelle(sel), nF = lignes.filter(l => l.Sexe === 'F').length, nM = lignes.filter(l => l.Sexe === 'M').length;
@@ -308,11 +308,11 @@
     Object.assign(L['yaxis' + s], { range: [0, Math.max(1, ...groupes.map(g => g.length)) * 1.15], title: titreAxe('Nombre de salariés') });
   }
 
-  // Tranches de 50 kMAD. Les tranches sont calculées sur le fichier entier, pour ne pas changer d'un filtre à l'autre.
+  // Tranches de 50 000 MAD. Les tranches sont calculées sur le fichier entier, pour ne pas changer d'un filtre à l'autre.
   // Les salaires les plus bas (5 %) et les plus hauts (5 %) sont regroupés dans « inf à … » et « sup à … » : sinon, un
   // seul très haut salaire étirerait le graphe sur des dizaines de barres vides. S'il fallait plus de 20 barres, la
-  // largeur double (100 kMAD, puis 200…), pour que le graphe reste lisible.
-  const PAS_SALAIRE = 50;
+  // largeur double (100 000 MAD, puis 200 000…), pour que le graphe reste lisible.
+  const PAS_SALAIRE = 50000;
   function tranchesSalaire(df) {
     const v = df.map(l => l.Fixe_Annuel_MAD).filter(Number.isFinite);
     if (!v.length) return null;
@@ -322,7 +322,7 @@
     // « inf à 0 » n'aurait pas de sens : la première borne est au moins une largeur de tranche.
     const debut = Math.max(pas, Math.floor(bas / pas) * pas), fin = Math.max(debut + pas, Math.ceil(haut / pas) * pas), bornes = [];
     for (let b = debut; b <= fin; b += pas) bornes.push(b);
-    return { pas, bornes, libelles: C.libellesTranches(bornes) };
+    return { pas, bornes, libelles: C.libellesTranches(bornes, fr) };
   }
 
   function salaireEnTranches(df, sel) {
@@ -331,13 +331,13 @@
     const groupes = grouper(lignes, t.libelles, l => C.trancheDe(l.Fixe_Annuel_MAD, t.bornes, t.libelles));
     const v = nonVides(groupes, t.libelles), vg = v.map(x => x.g);
     const L = sansTitre();
-    axesVerticaux(L, '', vg, `Fixe_Annuel_MAD (kMAD), tranches de ${fr(t.pas)}`);
-    const clic = p => ({ titre: `Salaire ${p.x} kMAD`, lignes: vg[p.pointNumber] });
+    axesVerticaux(L, '', vg, `Fixe_Annuel_MAD (MAD), tranches de ${fr(t.pas)}`);
+    const clic = p => ({ titre: `Salaire ${p.x} MAD`, lignes: vg[p.pointNumber] });
     montrer('g-tranches-salaire', [barresEffectif(vg, v.map(x => x.lib), { horizontal: false })], L, 440, clic, F.libelle(sel));
     if (!lignes.length) return constat('s-tranches-salaire', 'Aucun salarié avec un salaire pour ce filtre.');
     const sal = lignes.map(l => l.Fixe_Annuel_MAD);
     constat('s-tranches-salaire', `${F.libelle(sel)} (${salaries(lignes.length)} avec un salaire) : tranche la plus nombreuse, `
-      + `${plusNombreuse(groupes, i => t.libelles[i] + ' kMAD', lignes.length)}. Salaire moyen : ${fr(C.moyenne(sal), 1)} kMAD ; médian : ${fr(C.mediane(sal), 1)} kMAD.`);
+      + `${plusNombreuse(groupes, i => t.libelles[i] + ' MAD', lignes.length)}. Salaire moyen : ${fr(C.moyenne(sal), 0)} MAD ; médian : ${fr(C.mediane(sal), 0)} MAD.`);
   }
 
   // ---------- ecart-mid : effectif par tranche d'écart au milieu de la grille ----------

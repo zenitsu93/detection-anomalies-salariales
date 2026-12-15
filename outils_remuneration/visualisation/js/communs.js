@@ -15,8 +15,8 @@
   // Les constats sont écrits par la page à partir des données : ces outils gardent la phrase juste quel que soit le chiffre.
   // Le nombre de salariés bien accordé : « aucun salarié », « 1 salarié », « 2 salariés ».
   const salaries = n => n ? `${fr(n)} salarié${n > 1 ? 's' : ''}` : 'aucun salarié';
-  // Une masse en kMAD, écrite en millions de MAD : « 0,2 million », « 2 624,5 millions ».
-  const millions = k => { const m = Math.round(k / 100) / 10; return `${fr(m, 1)} million${Math.abs(m) >= 2 ? 's' : ''} de MAD`; };
+  // Une masse en MAD, écrite en millions de MAD : « 0,2 million », « 2 624,5 millions ».
+  const millions = v => { const m = Math.round(v / 1e5) / 10; return `${fr(m, 1)} million${Math.abs(m) >= 2 ? 's' : ''} de MAD`; };
   // « A », « A et B », « A, B et C ».
   const enumerer = t => t.length < 2 ? t.join('') : t.slice(0, -1).join(', ') + ' et ' + t[t.length - 1];
   // Les éléments qui ont la plus haute et la plus basse valeur, arrondie comme le constat l'écrit : deux valeurs écrites

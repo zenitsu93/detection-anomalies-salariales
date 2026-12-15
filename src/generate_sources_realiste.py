@@ -67,34 +67,34 @@ FAMILLES = [
     "TRANSFORMATION", "JURIDIQUE", "TRANSVERSE",
 ]
 
-# Ancrage : valeur du Mid au niveau 7.
+# Ancrage : valeur du Mid au niveau 7, en MAD par an.
 # C'est le point de depart de la grille : tous les autres niveaux sont
 # calcules a partir de cette valeur en multipliant par COEF.
 ANCRAGE_G7 = {
-    "AUDIT": 126.0,
-    "IT": 200.0,
-    "DATA": 200.0,
+    "AUDIT": 126000.0,
+    "IT": 200000.0,
+    "DATA": 200000.0,
 
-    "CONFORMITE": 126.0,
-    "GESTION DES RISQUES": 126.0,
-    "JURIDIQUE": 126.0,
-    "FINANCE": 126.0,
-    "RH": 126.0,
-    "COMMUNICATION": 126.0,
-    "RETAIL BANKING": 126.0,
-    "STRATEGIE": 126.0,
-    "TRANSFORMATION": 126.0,
-    "TRANSVERSE": 126.0,
+    "CONFORMITE": 126000.0,
+    "GESTION DES RISQUES": 126000.0,
+    "JURIDIQUE": 126000.0,
+    "FINANCE": 126000.0,
+    "RH": 126000.0,
+    "COMMUNICATION": 126000.0,
+    "RETAIL BANKING": 126000.0,
+    "STRATEGIE": 126000.0,
+    "TRANSFORMATION": 126000.0,
+    "TRANSVERSE": 126000.0,
 }
 # Familles dont l'ancrage a ete fourni par la spec (les autres sont supposes).
 # Information documentaire : cette variable n'est pas utilisee dans le calcul.
 ANCRAGE_FOURNI = {"AUDIT", "IT"}
 
 # Coefficient de progression d'un niveau a l'autre, fixe par l'ancrage du niveau 7 :
-# les familles ancrees a 126 prennent 1.30, celles ancrees a 200 (IT, DATA) 1.25.
+# les familles ancrees a 126 000 prennent 1.30, celles ancrees a 200 000 (IT, DATA) 1.25.
 # Exemple : avec 1.30, le Mid du niveau 6 = Mid du niveau 7 x 1.30,
 # le Mid du niveau 5 = Mid du niveau 6 x 1.30, etc.
-COEF_PAR_ANCRAGE = {126.0: 1.30, 200.0: 1.25}
+COEF_PAR_ANCRAGE = {126000.0: 1.30, 200000.0: 1.25}
 # Coefficient de chaque famille, lu a partir de son ancrage : on ne peut pas
 # changer l'ancrage d'une famille sans que son coefficient suive.
 COEF = {f: COEF_PAR_ANCRAGE[ANCRAGE_G7[f]] for f in FAMILLES}
@@ -324,8 +324,8 @@ BRUIT = 0.055
 #     PART_OUTLIERS_POSITIFS : la part des salaries concernes (0.03 = 3 %, soit 300 sur 10 000).
 #     Mettre 0 pour revenir a des donnees ou tout le monde est dans sa grille.
 #     DEPASSEMENT_MIN, DEPASSEMENT_MAX : de combien le salaire depasse le Max, tire au hasard
-#     entre les deux (0.02 et 0.50 = entre 2 % et 50 % au-dessus du Max). Exemple : Max = 300,
-#     depassement tire = 0.10 -> salaire = 330.
+#     entre les deux (0.02 et 0.50 = entre 2 % et 50 % au-dessus du Max). Exemple : Max = 300 000,
+#     depassement tire = 0.10 -> salaire = 330 000.
 PART_OUTLIERS_POSITIFS = 0.03
 DEPASSEMENT_MIN, DEPASSEMENT_MAX = 0.02, 0.50
 
@@ -343,7 +343,7 @@ def mid_par_niveau(famille):
     for g in range(6, 0, -1):
         # Le Mid du niveau g = Mid du niveau juste en dessous (g + 1) x coef.
         mids[g] = mids[g + 1] * coef
-    # Renvoie par ex. {7: 126, 6: 163.8, 5: 212.94, ...}.
+    # Renvoie par ex. {7: 126000, 6: 163800, 5: 212940, ...}.
     return mids
 
 

@@ -21,7 +21,7 @@
     const L = grille({ lignes: 2, colonnes: 2, hauteurs: [0.76, 0.24], espV: 0.06, xPartage: true,
       titres: [`Salaire brut <span style="color:${K.GRIS}">· asymétrie ${fr(asym[0], 2)}</span>`, `Logarithme du salaire <span style="color:${K.GRIS}">· asymétrie ${fr(asym[1], 2)}</span>`] });
     const traces = [];
-    [[sal, 'Fixe_Annuel_MAD (kMAD)'], [logsal, 'Log(Fixe_Annuel_MAD)']].forEach(([v, nom], c) => {
+    [[sal, 'Fixe_Annuel_MAD (MAD)'], [logsal, 'Log(Fixe_Annuel_MAD)']].forEach(([v, nom], c) => {
       const haut = nomAxe(c + 1), bas = nomAxe(c + 3);
       traces.push(...barresEtCourbe(v, 'auto', { xaxis: 'x' + haut, yaxis: 'y' + haut }));
       // En bas : boîte à moustaches ; la souris sur un point isolé dit de quel salarié il s'agit.
@@ -64,14 +64,14 @@
       // Boîtes à fond blanc : elles se détachent de la bande de la grille.
       boite(K.ARDOISE, { x: lignes.map(l => texteNiveau(l.Niveau)), y: lignes.map(l => l.Fixe_Annuel_MAD), text: surv, name: 'Salaires réels', fillcolor: 'rgba(255,255,255,0.92)' }),
       { type: 'scatter', x: g, y: moy('Mid'), mode: 'lines+markers', line: { color: K.BRUN, width: 2.5 }, marker: { size: 8 }, name: `Milieu de grille (Mid)${moyenne}`,
-        hovertemplate: 'Niveau %{x}<br>Mid : %{y:,.1f} kMAD<extra></extra>' },
+        hovertemplate: 'Niveau %{x}<br>Mid : %{y:,.0f} MAD<extra></extra>' },
       { type: 'scatter', x: g, y: moy('Median'), mode: 'lines+markers', line: { color: K.BLEU, width: 2.5, dash: 'dash' }, marker: { size: 8, symbol: 'diamond' },
-        name: `Médiane du marché${moyenne}`, hovertemplate: 'Niveau %{x}<br>Médiane marché : %{y:,.1f} kMAD<extra></extra>' },
+        name: `Médiane du marché${moyenne}`, hovertemplate: 'Niveau %{x}<br>Médiane marché : %{y:,.0f} MAD<extra></extra>' },
       ...barresEtCourbe(lignes.map(l => l.Range_Penetration), 40, { xaxis: 'x2', yaxis: 'y2' }),
     ];
     // 'category' : chaque niveau prend la même largeur, même si des numéros de niveau manquent.
     Object.assign(L.xaxis, { type: 'category', categoryorder: 'array', categoryarray: g, title: titreAxe('Niveau') });
-    L.yaxis.title = titreAxe('Fixe_Annuel_MAD (kMAD)');
+    L.yaxis.title = titreAxe('Fixe_Annuel_MAD (MAD)');
     L.xaxis2.title = titreAxe('0 = Min · 0,5 = Mid · 1 = Max');
     L.yaxis2.title = titreAxe('Nombre de salariés');
     L.legend = { traceorder: 'normal' };   // sinon plotly inverse la légende à cause de la zone coloriée

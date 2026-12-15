@@ -136,9 +136,9 @@ NOMS_LISIBLES = {"Niveau": "niveau", "Job_Family": "métier", "Anciennete_Bucket
 def mesure_ecart(df: pd.DataFrame, colonnes, echelle: str = "log") -> pd.Series:
     """Ce sur quoi on mesure l'écart d'un salarié à son groupe (changement du 10/11/2026).
 
-    - echelle « brut » : le salaire en kMAD, comme avant.
+    - echelle « brut » : le salaire en MAD, comme avant.
     - echelle « log » (par défaut) : le logarithme du salaire. Pourquoi : un salaire s'écarte des autres
-      en PROPORTION (-20 %, +20 %), pas en kMAD. En kMAD, les hauts salaires d'un groupe gonflent l'écart
+      en PROPORTION (-20 %, +20 %), pas en MAD. En MAD, les hauts salaires d'un groupe gonflent l'écart
       habituel, et un salaire 25 % sous le milieu n'atteint presque jamais -3 ; en log, « 20 % de moins »
       pèse autant que « 20 % de plus ». Sur le banc d'essai, à groupes identiques, la règle des collègues
       (PeerZ <= -3) trouve 70 des 250 salaires sous le Min au lieu de 12, sans changer les seuils.

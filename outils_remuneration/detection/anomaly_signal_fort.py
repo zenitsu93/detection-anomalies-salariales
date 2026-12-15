@@ -48,7 +48,7 @@ from anomaly_signal_regression import POSTE_M5, entrainer_m5
 # 9-Box (voir FEATS dans anomaly_signal_iforest.py) : leurs lignes sont retirées, celle de la
 # performance N-1 ajoutée.
 NOMS = {
-    "Fixe_Annuel_MAD": ("le salaire", 1, 0, " kMAD"),
+    "Fixe_Annuel_MAD": ("le salaire", 1, 0, " MAD"),
     "CompaRatio": ("le CompaRatio", 1, 2, ""),
     "MarketRatio": ("le ratio marché", 1, 2, ""),
     "Age": ("l'âge", 1, 0, " ans"),
@@ -83,7 +83,7 @@ PAYE = ["Fixe_Annuel_MAD", "CompaRatio", "MarketRatio"]
 
 
 def texte(valeur, info):
-    """La valeur d'une information, écrite à la française : 573.58 -> « 574 kMAD », 3.5 -> « 3,5 »."""
+    """La valeur d'une information, écrite à la française : 573580.4 -> « 573 580 MAD », 3.5 -> « 3,5 »."""
     # Le niveau d'études s'écrit en toutes lettres (« BAC+5 ») plutôt qu'avec son rang (« 6 »). Le niveau
     # habituel (la médiane de tous les salariés) peut tomber entre deux rangs, par exemple 5,5 : on écrit
     # alors « entre BAC+4 et BAC+5 ».
@@ -214,9 +214,9 @@ def pour_cent(x):
     return f"{abs(x) * 100:.0f} %"
 
 
-def kmad(x):
-    """245.3 -> « 245 kMAD »."""
-    return f"{x:,.0f}".replace(",", " ") + " kMAD"
+def mad(x):
+    """245300.4 -> « 245 300 MAD »."""
+    return f"{x:,.0f}".replace(",", " ") + " MAD"
 
 
 def signal_ecart_attendu(df: pd.DataFrame, rule_params: dict) -> pd.DataFrame:
@@ -227,7 +227,7 @@ def signal_ecart_attendu(df: pd.DataFrame, rule_params: dict) -> pd.DataFrame:
     devrait recevoir le signal ; avec beaucoup d'anomalies, toutes doivent le recevoir.
 
     Explication_IA dit de combien et pourquoi, en termes métier, par exemple : « payé 17 % de moins que
-    le salaire attendu pour son profil (245 kMAD, 9 salariés sur 10 entre 215 et 280 kMAD) ; ce qui relève
+    le salaire attendu pour son profil (245 000 MAD, 9 salariés sur 10 entre 215 000 et 280 000 MAD) ; ce qui relève
     l'attendu : l'ancienneté (15 ans, +6 %) et la performance N-1 (« Très au-delà », +5 %) ». Les
     effets cités sont ceux du profil, comparé au salarié habituel ; le poste (niveau, grille, marché)
     n'est pas cité, puisque la grille dit déjà ce qu'il paie.
@@ -263,8 +263,8 @@ def signal_ecart_attendu(df: pd.DataFrame, rule_params: dict) -> pd.DataFrame:
     for i in fort:
         ligne = df.loc[i]
         phrase = (f"payé {pour_cent(ligne.Ecart_Attendu)} de moins que le salaire attendu pour son profil "
-                  f"({kmad(ligne.Salaire_Attendu)}, 9 salariés sur 10 entre {kmad(ligne.Attendu_Bas)} "
-                  f"et {kmad(ligne.Attendu_Haut)})")
+                  f"({mad(ligne.Salaire_Attendu)}, 9 salariés sur 10 entre {mad(ligne.Attendu_Bas)} "
+                  f"et {mad(ligne.Attendu_Haut)})")
         if m5 is not None and i in effets.index:
             hausses = effets.loc[i][effets.loc[i] > 0.01].nlargest(2)
             if len(hausses):

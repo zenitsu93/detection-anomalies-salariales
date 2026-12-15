@@ -71,19 +71,19 @@ rules:
   market_low: 0.90
   market_high: 1.20
 
-  # Règle « salaire minimum » : salaire annuel minimum de chaque niveau (1 à 7), en kMAD comme
+  # Règle « salaire minimum » : salaire annuel minimum de chaque niveau (1 à 7), en MAD comme
   # Fixe_Annuel_MAD. Ce plancher vaut pour tous les métiers d'un même niveau, alors que la grille
   # interne (bands.xlsx) change d'un métier à l'autre. Un salaire strictement sous le plancher de son
-  # niveau lève l'alerte MIN_SALARY : niveau 5, plancher 140 : un salaire de 135 la lève, 140 non.
+  # niveau lève l'alerte MIN_SALARY : niveau 5, plancher 140000 : un salaire de 135000 la lève, 140000 non.
   # Un niveau absent de cette liste n'est pas contrôlé. Valeurs à ajuster selon la politique salariale.
   min_salary_by_niveau:
-    1: 400
-    2: 300
-    3: 240
-    4: 180
-    5: 140
-    6: 110
-    7: 85
+    1: 400000
+    2: 300000
+    3: 240000
+    4: 180000
+    5: 140000
+    6: 110000
+    7: 85000
 
   # Taille minimale du groupe de collègues : un groupe doit compter au moins 15 personnes pour que la comparaison ait du sens.
   cohort_min_size: 15
@@ -99,7 +99,7 @@ rules:
   # - log : en proportion (le logarithme du salaire). « 20 % de moins » pèse autant que « 20 % de plus »,
   #   et quand le groupe mélange plusieurs métiers (étape « Niveau »), on compare la position dans la
   #   grille (CompaRatio) plutôt que le salaire, car les grilles changent d'un métier à l'autre ;
-  # - brut : en kMAD, comme avant.
+  # - brut : en MAD, comme avant.
   peer_z_echelle: log
 
   # Écart aux collègues (PeerZ) : mesure à quel point un salaire s'éloigne de ceux de son groupe

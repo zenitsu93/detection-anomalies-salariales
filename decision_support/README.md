@@ -119,7 +119,7 @@ Le net n'est plus « brut × 0,64 » : il vient du **simulateur de paie Excel** 
 
   Depuis le 24/11/2026, la détection calcule son salaire attendu avec ce même modèle. Il reste un petit écart entre les deux chiffres, et c'est voulu : pour la détection, chaque salarié est prédit par un modèle qui ne l'a pas vu (sinon un salaire anormal tirerait le modèle vers lui et se cacherait) ; cette page interroge le modèle appris sur tous les salariés. Et un salarié peut être sous la fourchette de cette page tout en restant « Info » : l'écart au salaire attendu ne compte que pour 30 % du score de la détection (`ml_weight`), les règles pour 70 %.
 
-Les montants sont en **kMAD par an**, comme dans les fichiers d'entrée.
+Les montants sont en **MAD par an**, comme dans les fichiers d'entrée.
 
 Les sources sont chargées au démarrage. **Redémarrer après une modification.**
 

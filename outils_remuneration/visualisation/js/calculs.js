@@ -133,8 +133,10 @@
   // pour que la page parle la même langue que les supports habituels : « inf à 2 », « [2, 4[ », …, « sup à 14 ».
   // « [2, 4[ » veut dire « de 2 compris à 4 non compris » : 3,9 ans tombe dans [2, 4[, 4 ans pile dans [4, 6[.
   // « sup à 14 » prend tout ce qui vaut 14 ou plus, comme dans la présentation, où [12, 14[ s'arrête juste avant.
-  function libellesTranches(bornes) {
-    return [`inf à ${bornes[0]}`, ...bornes.slice(1).map((b, i) => `[${bornes[i]}, ${b}[`), `sup à ${bornes[bornes.length - 1]}`];
+  // ecrire : comment écrire une borne (par défaut telle quelle) ; les salaires passent fr, pour « 150 000 » plutôt que « 150000 ».
+  function libellesTranches(bornes, ecrire = b => b) {
+    const e = bornes.map(ecrire);
+    return [`inf à ${e[0]}`, ...e.slice(1).map((b, i) => `[${e[i]}, ${b}[`), `sup à ${e[e.length - 1]}`];
   }
   function trancheDe(valeur, bornes, libelles) {
     if (!Number.isFinite(valeur)) return null;   // case vide : aucune tranche, plutôt qu'une fausse

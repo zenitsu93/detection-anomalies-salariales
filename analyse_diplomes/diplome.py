@@ -129,7 +129,7 @@ l'embauche. Un escalier à toutes les anciennetés veut dire qu'il joue toute la
 # -----------------------------------------------------------------------------
 
 def essais(df, colonnes):
-    """Les 50 essais d'un modèle. Pour chacun : l'erreur moyenne en kMAD, la part du salaire expliquée
+    """Les 50 essais d'un modèle. Pour chacun : l'erreur moyenne en MAD, la part du salaire expliquée
     (de 0 à 1) et la largeur de la fourchette qui contient le vrai salaire 9 fois sur 10, en % du salaire
     prédit. Les paquets sont les mêmes pour tous les modèles (random_state=42) : on les compare sur les
     mêmes salariés mis de côté."""
@@ -161,8 +161,8 @@ def melanger(df):
 def salaires_predits(df, colonne):
     """Pour chaque valeur de la colonne (chaque tranche, ou chaque catégorie de diplôme) : le salaire que
     le modèle prédit quand on donne cette valeur à TOUS les salariés, sans rien changer d'autre. Rend,
-    pour chaque valeur, le salaire du milieu (la médiane) de ces salaires prédits, en kMAD (milliers de
-    MAD), comme dans les fichiers d'entrée.
+    pour chaque valeur, le salaire du milieu (la médiane) de ces salaires prédits, en MAD, comme dans les
+    fichiers d'entrée.
     Pourquoi donner la valeur à tout le monde : chaque barre est alors calculée sur les mêmes salariés,
     avec les mêmes métiers, niveaux, anciennetés, etc. Seul le diplôme change d'une barre à l'autre :
     toute la différence entre deux barres vient donc de lui.
@@ -179,16 +179,16 @@ def salaires_predits(df, colonne):
 
     def predit(valeur):
         x = tableau_x(df.assign(**{colonne: valeur}), AVEC_TOUT).reindex(columns=X.columns, fill_value=0)
-        # Le modèle apprend les salaires sous une forme qui compte les écarts en % plutôt qu'en kMAD (np.log,
-        # voir essais) : np.exp les remet en kMAD.
+        # Le modèle apprend les salaires sous une forme qui compte les écarts en % plutôt qu'en MAD (np.log,
+        # voir essais) : np.exp les remet en MAD.
         return np.exp(modele.predict(x))
 
     return pd.Series({v: float(np.median(predit(v))) for v in valeurs}, dtype=float)
 
 
-def kmad(x):
-    """206.43 -> « 206,4 kMAD » (206 400 MAD)."""
-    return f"{virgule(x, 1)} kMAD"
+def mad(x):
+    """206430.4 -> « 206 430 MAD »."""
+    return f"{virgule(x, 0)} MAD"
 
 
 def partie_regression(df):
@@ -205,7 +205,7 @@ def partie_regression(df):
                  "Avec la tranche et la catégorie": essais(df, AVEC_TOUT),
                  "Témoin : diplômes mélangés au hasard": essais(melanger(df), AVEC_TOUT)}
 
-    lignes = "".join(f"<tr><th>{nom}</th><td>{virgule(r['mae'].mean(), 1)}</td>"
+    lignes = "".join(f"<tr><th>{nom}</th><td>{virgule(r['mae'].mean(), 0)}</td>"
                      f"<td>{virgule(r['r2'].mean(), 2)}</td><td>± {virgule(r['largeur'].mean() / 2, 0)} %</td></tr>"
                      for nom, r in resultats.items())
     sans, avec, temoin = (resultats[n] for n in ["Sans le diplôme", "Avec la tranche et la catégorie",
@@ -222,8 +222,8 @@ def partie_regression(df):
     else:
         verdict = (f"Le diplôme ne rend pas le salaire prédit nettement plus juste : il ne fait mieux que dans "
                    f"{virgule(mieux * 100, 0)} % des essais.")
-    constat3 = (f"Erreur moyenne : {virgule(sans['mae'].mean(), 1)} kMAD sans le diplôme, "
-                f"{virgule(avec['mae'].mean(), 1)} kMAD avec, {virgule(temoin['mae'].mean(), 1)} kMAD avec le témoin. "
+    constat3 = (f"Erreur moyenne : {virgule(sans['mae'].mean(), 0)} MAD sans le diplôme, "
+                f"{virgule(avec['mae'].mean(), 0)} MAD avec, {virgule(temoin['mae'].mean(), 0)} MAD avec le témoin. "
                 f"{verdict}")
 
     print("Régression : salaire prédit pour chaque diplôme...")
@@ -236,21 +236,21 @@ def partie_regression(df):
             phrases.append(f"Pour {nom}, {connu} : rien à comparer.")
             continue
         # Les salaires sont déjà écrits au bout des barres : la phrase ne donne que l'écart entre le plus
-        # bas et le plus haut, en kMAD par an et en %.
+        # bas et le plus haut, en MAD par an et en %.
         bas, haut = salaires.idxmin(), salaires.idxmax()
         ecart = salaires[haut] - salaires[bas]
-        phrases.append(f"Pour {nom}, le salaire prédit va de {kmad(salaires[bas])} (« {bas} ») à {kmad(salaires[haut])} "
-                       f"(« {haut} ») : {kmad(ecart)} d'écart par an, soit {pour_cent(ecart / salaires[bas], 1)}.")
+        phrases.append(f"Pour {nom}, le salaire prédit va de {mad(salaires[bas])} (« {bas} ») à {mad(salaires[haut])} "
+                       f"(« {haut} ») : {mad(ecart)} d'écart par an, soit {pour_cent(ecart / salaires[bas], 1)}.")
         # Pourquoi l'axe part de 0 : un axe qui commencerait plus haut grossirait les petites différences, et
         # deux salaires presque égaux auraient l'air très différents. Le 1,25 laisse la place d'écrire le
         # salaire au bout de la barre la plus longue.
         graphes[cle] = ([{"type": "bar", "orientation": "h", "y": [str(v) for v in salaires.index],
                           "x": salaires.round(1).tolist(), "marker": {"color": couleur},
-                          "text": [kmad(s) for s in salaires], "textposition": "outside",
-                          "hovertemplate": "%{x:,.1f} kMAD<extra></extra>"}],
+                          "text": [mad(s) for s in salaires], "textposition": "outside",
+                          "hovertemplate": "%{x:,.0f} MAD<extra></extra>"}],
                         {"showlegend": False, "margin": {"l": 200, "r": 40, "t": 40, "b": 50},
                          "title": {"text": f"Salaire prédit selon {nom}", "font": {"size": 14}, "x": 0},
-                         "xaxis": {"title": {"text": "Salaire annuel prédit, salarié du milieu (kMAD)"},
+                         "xaxis": {"title": {"text": "Salaire annuel prédit, salarié du milieu (MAD)"},
                                    "gridcolor": "#e6e8eb", "tickformat": ",.0f",
                                    "range": [0, float(salaires.max()) * 1.25]},
                          "yaxis": {"autorange": "reversed"}})
@@ -264,7 +264,7 @@ son 9-Box et le Hot job. Chaque modèle est essayé 50 fois : il apprend sur 80 
 salariés, puis on mesure son erreur sur les 20 % qu'il n'a pas vus. Le <b>témoin</b> a des diplômes mélangés au
 hasard : il montre ce qu'on gagne avec des colonnes qui ne veulent rien dire. Le diplôme n'aide que s'il fait
 nettement mieux que lui.</p>
-<table><tr><th>Modèle</th><th>Erreur moyenne (kMAD)</th><th>Part du salaire expliquée (0 = rien, 1 = tout)</th>
+<table><tr><th>Modèle</th><th>Erreur moyenne (MAD)</th><th>Part du salaire expliquée (0 = rien, 1 = tout)</th>
 <th>Marge d'erreur (9 fois sur 10)</th></tr>{lignes}</table>
 <p class="constat">{constat3}</p>
 

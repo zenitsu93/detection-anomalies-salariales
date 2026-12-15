@@ -12,7 +12,7 @@
   // de la liste n'est pas montrée (par exemple Nom, si le fichier ne le donne pas).
   const COLONNES = [
     ['Matricule', 'Matricule'], ['Nom', 'Nom'], ['Entite_N1', 'Pôle'], ['Job_Family', 'Métier'], ['Job_Title', 'Poste'],
-    ['Niveau', 'Niveau'], ['Sexe', 'Sexe'], ['Age', 'Âge'], ['Anciennete', 'Ancienneté'], ['Fixe_Annuel_MAD', 'Salaire fixe (kMAD)'],
+    ['Niveau', 'Niveau'], ['Sexe', 'Sexe'], ['Age', 'Âge'], ['Anciennete', 'Ancienneté'], ['Fixe_Annuel_MAD', 'Salaire fixe (MAD)'],
     ['Min', 'Min'], ['Mid', 'Mid'], ['Max', 'Max'], ['Compa_Ratio', 'Compa-Ratio'], ['Range_Penetration', 'Position dans la bande'],
     ['Median', 'Médiane marché'], ['Position_Marche', 'Face au marché'], ['Competence_N1', 'Competence_N1'],
     ['Performance_N1', 'Performance N-1'], ['Positionnement_9BOX', '9-Box'], ['Hot_job', 'Hot_job'], ['Niveau_Etude_Max', "Niveau d'études"], ['Cat_Ecole_Max', 'Catégorie du diplôme'],

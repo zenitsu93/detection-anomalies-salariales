@@ -172,7 +172,7 @@ def entrainer(df: pd.DataFrame, colonnes=None):
     Rend le modèle (un dictionnaire, voir predire) et ses qualités, mesurées sur des salariés que le
     modèle n'a pas vus (validation croisée) :
     - R2 : part des différences de salaire (en %) que le modèle explique (1 = toutes) ;
-    - MAE et RMSE : erreur moyenne en kMAD ; MAPE : erreur moyenne en % du salaire ;
+    - MAE et RMSE : erreur moyenne en MAD ; MAPE : erreur moyenne en % du salaire ;
     - Couverture : part des salaires qui tombent dans la fourchette (visée : 90 %)."""
     if colonnes is None:
         colonnes = [c for c in COLONNES if c in df and df[c].notna().any()]
@@ -575,8 +575,9 @@ if __name__ == "__main__":
     reg, metriques = entrainer(df)
     joblib.dump(reg, dossier / "regression.joblib")
     print("Colonnes lues :", ", ".join(reg["colonnes"]))
+    erreur = f"{metriques['MAE']:,.0f}".replace(",", " ")
     print(f"Qualité sur des salariés non vus : R2 = {metriques['R2']:.2f}, erreur moyenne = "
-          f"{metriques['MAE']:.1f} kMAD ({metriques['MAPE']:.1%}), fourchette juste "
+          f"{erreur} MAD ({metriques['MAPE']:.1%}), fourchette juste "
           f"{metriques['Couverture']:.0%} du temps (visé : 90 %)")
 
     # 2. Le diagnostic, dans un fichier Excel

@@ -243,11 +243,11 @@ function renderFigure(band, r, cible, reel, comp, nego) {
       marqueurs(piste, false);
     }, 'Rang parmi eux', fleche(rang(reel, pairs), rang(cible, pairs), x => x));
   }
-  // L'axe, en milliers de MAD.
+  // L'axe, en MAD.
   // Une graduation tous les 90 px environ : sur une figure étroite, moins de graduations, qui ne se touchent pas.
   const axe = cell('fig-axe', 2, 4), pas = pasAxe(hi - lo, Math.max(2, Math.floor((axe.clientWidth || 450) / 90)));
   for (let v = Math.ceil(lo / pas) * pas; v <= hi; v += pas) {
-    axe.append(label(v, `${fmt(Math.round(v / 1000))} k`, 'grad ' + centre(pos(v))));
+    axe.append(label(v, fmt(v), 'grad ' + centre(pos(v))));
   }
   // Deux bouts trop proches (P25 et P75 d'un groupe serré, Min près du bord) : les deux étiquettes du bas se
   // touchent. Le bout de gauche s'écrit alors à gauche de son repère, celui de droite à droite ; si elles se

@@ -50,10 +50,9 @@ def sans_accent(texte):
     return unicodedata.normalize("NFKD", texte).encode("ascii", "ignore").decode().lower()
 
 
-# Le fichier des salariés est en kMAD (128,73 = 128 730 MAD). La page montre des MAD entiers, sans virgule :
-# tous les montants sont multipliés par FACTEUR_MAD juste avant d'être envoyés à la page (voir mad()).
-# Les calculs internes (grille, modèle) restent en kMAD, comme dans la détection.
-FACTEUR_MAD = 1000
+# Les fichiers d'entrée sont en MAD (128730 = 128 730 MAD), depuis le 15/12/2026 (avant : en milliers
+# de MAD). La page montre des MAD entiers, sans virgule : les montants sont arrondis juste avant d'être
+# envoyés à la page (voir mad()). Les calculs gardent toute leur précision.
 UNIT = "MAD / an"
 
 # La préparation du fichier des salariés (voir preparer_fichier_employes). Une note de performance ou de
@@ -68,7 +67,7 @@ COMPETENCES = {"tres insuffisant": 1, "proche des attentes": 2, "conforme aux at
                "superieur aux attentes": 4, "exceptionnel": 5, "non precise": 0}
 # Les mêmes libellés que ORDRE_PERFORMANCE, avec leur note : « Très en dessous » = 1 ... « Très au-delà » = 5.
 PERFORMANCES = {sans_accent(libelle): note for note, libelle in enumerate(ORDRE_PERFORMANCE, 1)} | {"non calculee": 0}
-# Les deux colonnes qui s'ajoutent au fichier : la part variable payée chaque mois (en MAD, pas en kMAD).
+# Les deux colonnes qui s'ajoutent au fichier : la part variable payée chaque mois (en MAD par mois).
 # FR = frais de représentation, IV = indemnité variable. Elles serviront plus tard au calcul de la cible.
 COLONNES_MENSUELLES = ("FR_Mensuel", "IV_Mensuel")
 # Le net mensuel provisoire : un simple pourcentage du brut mensuel (20 560 net pour 384 314 brut par an, soit
@@ -141,16 +140,16 @@ def raison_en_clair(texte):
         # même modèle que cette page, mais d'un modèle qui n'a pas vu le salarié (pour qu'un salaire
         # anormal ne se cache pas). Il diffère donc un peu du salaire prédit affiché ici. Les deux côte à
         # côte feraient deux chiffres pour la même chose. On garde l'écart en %, en disant d'où il vient.
-        texte = re.sub(r" \([^()]*kMAD[^()]*\)", "", texte[len("IA : "):])
+        texte = re.sub(r" \([^()]*MAD[^()]*\)", "", texte[len("IA : "):])
         texte = texte.replace("salaire attendu pour son profil", "salaire attendu par la détection pour son profil")
         return texte[:1].upper() + texte[1:]
     return texte
 
 
 def mad(valeur):
-    """Un montant du fichier (en kMAD) devient des MAD entiers : 128.73 -> 128730. None si illisible."""
+    """Un montant devient des MAD entiers : 128730.4 -> 128730. None si illisible."""
     valeur = pd.to_numeric(valeur, errors="coerce")
-    return None if pd.isna(valeur) or not math.isfinite(valeur) else int(round(float(valeur) * FACTEUR_MAD))
+    return None if pd.isna(valeur) or not math.isfinite(valeur) else int(round(float(valeur)))
 
 
 def _note(valeur, libelles):
@@ -583,7 +582,7 @@ class DecisionEngine:
                 "median": mad(peers.Fixe_Annuel_MAD.median())}
 
     def _predire(self, payload):
-        """Le profil lu dans payload, sa grille, son marché et le salaire que M5 prédit pour lui (en kMAD)."""
+        """Le profil lu dans payload, sa grille, son marché et le salaire que M5 prédit pour lui (en MAD)."""
         job, niveau = key(payload.get("job_family", "")), key(payload.get("niveau", ""))
         if not job or not niveau:
             raise ValueError("Le métier et le niveau sont obligatoires.")
@@ -614,7 +613,7 @@ class DecisionEngine:
             effet = None if base is None or regression["predicted"] is None else regression["predicted"] - base
             regression.update({"base": mad(base), "effet": mad(effet),
                                "cible": None if effet is None else actuel["salary"] + mad(effet)})
-        # Les calculs sont faits en kMAD ; la page reçoit des MAD entiers.
+        # La page reçoit des MAD entiers.
         for cle in ("predicted", "low", "high"):
             regression[cle] = mad(regression[cle])
         # Les repères internes du profil. Pour un salarié (matricule envoyé par la page) : il est retiré de ses

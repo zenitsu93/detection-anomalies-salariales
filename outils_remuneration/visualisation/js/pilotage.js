@@ -20,15 +20,15 @@
       return { pole: String(p), n: g.length, masse: C.somme(sal), moyen: C.moyenne(sal), median: C.mediane(sal) };
     }).sort((a, b) => a.masse - b.masse);   // en barres horizontales, la dernière est en haut : le pôle le plus lourd
     const total = C.somme(stats.map(s => s.masse)), effectif = C.somme(stats.map(s => s.n));
-    const y = stats.map(s => s.pole), masses = stats.map(s => s.masse / 1000);   // kMAD → millions de MAD
-    const L = grille({ colonnes: 3, espH: 0.06, titres: ['Effectif', 'SAR (millions de MAD)', 'Salaire moyen et médian (kMAD)'] });
+    const y = stats.map(s => s.pole), masses = stats.map(s => s.masse / 1e6);   // MAD → millions de MAD
+    const L = grille({ colonnes: 3, espH: 0.06, titres: ['Effectif', 'SAR (millions de MAD)', 'Salaire moyen et médian (MAD)'] });
     // nom : le nom écrit dans la légende et au survol ; sans nom, la barre n'a pas besoin de légende (le titre du petit graphe suffit).
     const barre = (s, x, textes, couleur, nom = '') => ({ type: 'bar', orientation: 'h', y, x, text: textes, textposition: 'outside', cliponaxis: false,
       textfont: { size: 11, color: K.ENCRE }, marker: { color: couleur }, name: nom, showlegend: !!nom, xaxis: 'x' + s, yaxis: 'y' + s,
       hovertemplate: `%{y}<br>${nom ? nom + ' : ' : ''}<b>%{text}</b><extra></extra>` });
     const traces = [
       barre('', stats.map(s => s.n), stats.map(s => `${fr(s.n)} · ${pct(s.n, effectif, 0)}`), K.ARDOISE),
-      barre('2', masses, stats.map(s => `${fr(s.masse / 1000, 1)} · ${pct(s.masse, total, 0)}`), K.BRUN),
+      barre('2', masses, stats.map(s => `${fr(s.masse / 1e6, 1)} · ${pct(s.masse, total, 0)}`), K.BRUN),
       // Pourquoi la médiane à côté de la moyenne (point du 29/10/2026) : un seul très haut salaire tire la moyenne d'un pôle
       // vers le haut, pas sa médiane. Quand les deux barres s'écartent, quelques salaires hors norme pèsent dans la moyenne.
       // Couleurs de la page : ardoise pour la moyenne, cuivre pour la médiane (le brun est déjà pris par le SAR).
@@ -61,8 +61,8 @@
     const plusLourd = !lourd ? '' : lourd.haut.length > 1
       ? ` Pôles les plus lourds, à égalité : ${noms(lourd.haut)} (${pct(lourd.haut[0].masse, total, 0)} du SAR chacun).`
       : ` Pôle le plus lourd : ${noms(lourd.haut)} (${pct(lourd.haut[0].masse, total, 0)} du SAR, ${pct(lourd.haut[0].n, effectif, 0)} des effectifs).`;
-    const plusCher = cher ? ` Salaire moyen le plus haut : ${noms(cher.haut)} (${fr(cher.haut[0].moyen, 1)} kMAD).` : '';
-    const plusCherMedian = cherMedian ? ` Salaire médian le plus haut : ${noms(cherMedian.haut)} (${fr(cherMedian.haut[0].median, 1)} kMAD).` : '';
+    const plusCher = cher ? ` Salaire moyen le plus haut : ${noms(cher.haut)} (${fr(cher.haut[0].moyen, 0)} MAD).` : '';
+    const plusCherMedian = cherMedian ? ` Salaire médian le plus haut : ${noms(cherMedian.haut)} (${fr(cherMedian.haut[0].median, 0)} MAD).` : '';
     constat('s-masse', `${debut}.${plusLourd}${plusCher}${plusCherMedian}`);
   }
 
@@ -237,13 +237,13 @@
     const salaire = cases.map(r => r.map(g => g.length ? C.moyenne(g.map(l => l.Fixe_Annuel_MAD)) : null));
     const traces = [{
       type: 'heatmap', x: tensions.map(h => `Hot_job ${h}`), y: familles.map(String), z: compa, zmin: 0.8, zmax: 1.1, colorscale: PALIERS,
-      text: compa.map((r, i) => r.map((c, j) => c === null ? '' : `${fr(c, 2)}<br>${fr(salaire[i][j], 0)} k`)), texttemplate: '%{text}',
-      textfont: { size: 11, color: K.ENCRE }, customdata: cases.map((r, i) => r.map((g, j) => [g.length, fr(salaire[i][j], 1)])), xgap: 2, ygap: 2,
+      text: compa.map((r, i) => r.map((c, j) => c === null ? '' : `${fr(c, 2)}<br>${fr(salaire[i][j], 0)}`)), texttemplate: '%{text}',
+      textfont: { size: 11, color: K.ENCRE }, customdata: cases.map((r, i) => r.map((g, j) => [g.length, fr(salaire[i][j], 0)])), xgap: 2, ygap: 2,
       colorbar: { thickness: 12, tickvals: [0.85, 0.95, 1.05], ticktext: ['sous 0,90', '0,90 à 1,00', 'au-dessus de 1,00'], tickfont: { size: 11 },
         title: { text: 'Compa-Ratio<br>moyen', font: { size: 11 } } },
-      hovertemplate: '%{y} · %{x}<br><b>Compa-Ratio moyen : %{z:.2f}</b><br>Salaire moyen : %{customdata[1]} kMAD<br>%{customdata[0]:,} salariés<extra></extra>',
+      hovertemplate: '%{y} · %{x}<br><b>Compa-Ratio moyen : %{z:.2f}</b><br>Salaire moyen : %{customdata[1]} MAD<br>%{customdata[0]:,} salariés<extra></extra>',
     }];
-    const L = grille({ titres: ['Compa-Ratio moyen et salaire moyen (kMAD) par métier et tension du métier'] });
+    const L = grille({ titres: ['Compa-Ratio moyen et salaire moyen (MAD) par métier et tension du métier'] });
     // Les valeurs de Hot_job sont lues dans le fichier entier (et non supposées de 0 à 2) : la plus haute est la tension la plus forte.
     const echelle = C.modalites(df, 'Hot_job'), forte = echelle[echelle.length - 1];
     Object.assign(L.xaxis, { type: 'category', showgrid: false,
