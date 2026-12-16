@@ -37,3 +37,7 @@ fiabilisation_diplomes/documents/
 # Le simulateur de paie Excel (taux propres à l'entreprise) : il reste sur le poste, dans input/.
 input/Simulateur_de_Salaire*.xls*
 outils_remuneration/input/Simulateur_de_Salaire*.xls*
+
+# Depuis le 16/12/2026, plus rien du dossier input/ de outils_remuneration/ ne va sur GitHub : on y dépose les
+# vraies données. Les fichiers restent sur le poste.
+outils_remuneration/input/
