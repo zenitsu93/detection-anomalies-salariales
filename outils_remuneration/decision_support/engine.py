@@ -754,6 +754,11 @@ class DecisionEngine:
         # La référence de la cible devient ce brut + FR et IV annuels. Sans le simulateur, à l'envers :
         # (global − FR − IV) × 12 / NET_SUR_BRUT.
         net = number(payload.get("net_global"), "Salaire net mensuel global", optional=True)
+        # Un brut annuel tapé (demande du 16/12/2026) : la référence de la cible devient ce brut + le FR et l'IV en
+        # place, et tout le reste (cotisations, IR, net, salaire social) se calcule à partir de lui.
+        brut_tape = number(payload.get("brut"), "Salaire annuel de base (brut)", optional=True)
+        if brut_tape is not None and net is None:
+            reference = brut_tape + ((fr or 0) + (iv or 0)) * 12
         if net is not None:
             if net <= (fr or 0) + (iv or 0):
                 raise ValueError("Le net global doit dépasser le FR et l'IV mensuels.")
@@ -763,7 +768,7 @@ class DecisionEngine:
                 brut = paie.net_vers_brut(self.paie_parametres, net, fr, iv, profil)
             reference = brut + ((fr or 0) + (iv or 0)) * 12
         resultat = calcul_simple(reference, fr, iv, self._taux(payload.get("niveau")), self.paie_parametres, profil)
-        return {**resultat, "net_impose": net is not None}
+        return {**resultat, "net_impose": net is not None, "brut_impose": brut_tape is not None and net is None}
 
     def _noms(self, table):
         """Le nom de chaque salarié, écrit « Nom Prénom ». Pourquoi chercher plusieurs colonnes : selon le

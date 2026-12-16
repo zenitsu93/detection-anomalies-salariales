@@ -412,17 +412,27 @@ function caseAnnuelle(cle, nom) {
 // serveur cherche le brut annuel qui le donne (paie.net_vers_brut, comme la macro « Brut depuis net » du
 // simulateur), avec le FR et l'IV de la cible. Une case vidée rend la
 // main au salaire proposé.
-// netForce : le net tapé (null = le net se calcule depuis le brut).
-let netForce = null;
-function caseNet(nom) {
+// La case du salaire annuel de base (brut), sur le même modèle (demande du 16/12/2026) : elle montre le brut calculé
+// (référence − FR − IV). On y tape un brut, et toute la simulation repart de lui avec le FR et l'IV en place : la
+// référence devient brut + FR + IV annuels, puis cotisations, IR, net global et salaire social. Tant qu'il est imposé,
+// changer le FR ou l'IV garde ce brut et fait bouger la référence. Une case vidée rend la main au salaire proposé.
+// force : le net global ou le brut tapé (null = calculé). Les deux ne s'imposent pas en même temps : taper l'un
+// libère l'autre.
+const force = {net_global: null, brut: null};
+const CASES_FORCEES = ['net_global', 'brut'];
+const TITRES_FORCES = {
+  net_global: 'Tape un net global : le brut et la référence se recalculent. Vide la case pour revenir au salaire proposé.',
+  brut: 'Tape un brut annuel : la référence devient brut + FR + IV, et tout se recalcule. Vide la case pour revenir au salaire proposé.'};
+function caseForcee(cle, nom) {
   const entree = document.createElement('input');
-  Object.assign(entree, {type: 'number', min: 0, step: 1, id: 'cible-net_global', placeholder: 'calculé'});
+  Object.assign(entree, {type: 'number', min: 0, step: 1, id: 'cible-' + cle, placeholder: 'calculé'});
   entree.setAttribute('aria-label', nom + ', en MAD');
-  entree.title = 'Tape un net global : le brut et la référence se recalculent. Vide la case pour revenir au salaire proposé.';
+  entree.title = TITRES_FORCES[cle];
   entree.addEventListener('change', () => {
     const v = entree.value === '' ? null : Number(entree.value);
-    // Le même net que celui déjà calculé ne force rien.
-    netForce = v != null && netForce == null && cibleSim && v === cibleSim.net_global ? null : v;
+    // Le même montant que celui déjà calculé ne force rien.
+    force[cle] = v != null && force[cle] == null && cibleSim && v === cibleSim[cle] ? null : v;
+    if (force[cle] != null) for (const autre of CASES_FORCEES) if (autre !== cle) force[autre] = null;
     majCible();
   });
   return entree;
@@ -449,7 +459,7 @@ const TUILES = [
   {cle: 'reference', nom: 'Salaire annuel de référence', note: 'Le salaire prédit pour ce profil'},
   {cle: 'fr_annuel', nom: 'FR annuel', saisir: true},
   {cle: 'iv_annuel', nom: 'IV annuel', saisir: true},
-  {cle: 'brut', nom: 'Salaire annuel de base (brut)', note: 'Référence − FR et IV annuels'},
+  {cle: 'brut', nom: 'Salaire annuel de base (brut)', note: 'Référence − FR et IV annuels. Tape un montant : la référence suit', brut: true},
   {cle: 'cotisations_mensuelles', nom: 'Cotisations salariales mensuelles', note: 'CNSS, mutuelle, CIMR, assurances'},
   {cle: 'ir_mensuel', nom: 'IR mensuel', note: 'Barème de l’année du simulateur'},
   {cle: 'net_global', nom: 'Salaire net mensuel global', note: 'Brut − cotisations − IR, + FR et IV mensuels. Tape un montant : la référence suit', net: true},
@@ -460,15 +470,15 @@ function construireTuiles() {
   // Une seule présentation à la fois : le tableau du mode salarié est vidé (ses cases FR / IV ont les mêmes noms).
   $('cible-lignes').replaceChildren();
   $('tuiles').replaceChildren(...TUILES.map(t => {
-    const carte = node('div', '', `tuile tuile-${t.cle}` + (t.saisir || t.net ? ' a-saisir' : '')), valeur = node('div', '', 'tuile-valeur');
+    const carte = node('div', '', `tuile tuile-${t.cle}` + (t.saisir || t.net || t.brut ? ' a-saisir' : '')), valeur = node('div', '', 'tuile-valeur');
     const note = node('p', t.note || '', 'tuile-note'), montant = node('span', '', 'montant');
     let entree = null;
     if (t.saisir) {
       entree = caseAnnuelle(t.cle, t.nom);
       valeur.append(entree, node('span', 'MAD / an', 'tuile-unite'));
-    } else if (t.net) {
-      entree = caseNet(t.nom);
-      valeur.append(entree, node('span', 'MAD / mois', 'tuile-unite'));
+    } else if (t.net || t.brut) {
+      entree = caseForcee(t.cle, t.nom);
+      valeur.append(entree, node('span', t.net ? 'MAD / mois' : 'MAD / an', 'tuile-unite'));
     } else {
       valeur.append(montant);
     }
@@ -496,7 +506,7 @@ function construireTuiles() {
 function construireCible() {
   // Un nouveau tableau repart sans brouillon : la version gardée sera celle de ses cases (voir majCible).
   gardees = null;
-  netForce = null;
+  force.net_global = force.brut = null;
   // Nouveau collaborateur : des cartes. Salarié : le tableau, aligné ligne à ligne sur la situation actuelle.
   if (mode === 'nouveau') return construireTuiles();
   cellules = {};
@@ -506,7 +516,7 @@ function construireCible() {
     const tr = document.createElement('tr'), td = document.createElement('td');
     tr.className = 'ligne-' + cle;
     const entree = cle === 'fr_annuel' || cle === 'iv_annuel' ? caseAnnuelle(cle, nom + ' de la situation cible')
-      : cle === 'net_global' ? caseNet(nom + ' de la situation cible') : null;
+      : CASES_FORCEES.includes(cle) ? caseForcee(cle, nom + ' de la situation cible') : null;
     const delta = node('small', '', 'delta'), montant = node('span', '', 'montant');
     // L'écart (ou « Actuel : ... » pour une case) s'écrit devant le montant, sur la même ligne.
     td.append(delta, entree || montant);
@@ -534,13 +544,13 @@ const CASES = ['fr_annuel', 'iv_annuel'];
 // le nouveau, et une barre sous le tableau propose « Revenir à avant » ou « Garder ce changement ». « Avant »,
 // c'est la dernière version gardée (au départ : les cases telles qu'elles s'affichent). Garder : la version
 // tapée devient la référence, plus rien n'est barré. Revenir : les cases reprennent la version gardée.
-// gardees : les montants annuels gardés des deux cases (null = case vide), et le net global imposé gardé (net_global,
-// null = net calculé). Le net tapé compte comme un changement, avec le même avant / après.
+// gardees : les montants annuels gardés des deux cases (null = case vide), et le net global et le brut imposés gardés
+// (null = calculé). Un net ou un brut tapé compte comme un changement, avec le même avant / après.
 let gardees = null;
 const valeurCase = cle => cellules[cle].entree.value === '' ? null : Number(cellules[cle].entree.value);
-const garderCases = () => { gardees = {...Object.fromEntries(CASES.map(cle => [cle, valeurCase(cle)])), net_global: netForce}; };
-const netModifie = () => !!gardees && netForce !== gardees.net_global;
-const enBrouillon = () => !!gardees && (CASES.some(cle => valeurCase(cle) !== gardees[cle]) || netModifie());
+const garderCases = () => { gardees = {...Object.fromEntries(CASES.map(cle => [cle, valeurCase(cle)])), net_global: force.net_global, brut: force.brut}; };
+const forceModifiee = cle => !!gardees && force[cle] !== gardees[cle];
+const enBrouillon = () => !!gardees && (CASES.some(cle => valeurCase(cle) !== gardees[cle]) || CASES_FORCEES.some(forceModifiee));
 // La barre « Revenir à avant / Garder ce changement », créée une fois, posée sous le tableau ou sous les cartes.
 function barreBrouillon() {
   let barre = $('brouillon');
@@ -553,7 +563,8 @@ function barreBrouillon() {
     revenir.type = garder.type = 'button';
     revenir.addEventListener('click', () => {
       for (const cle of CASES) cellules[cle].entree.value = gardees[cle] == null ? '' : gardees[cle];
-      netForce = gardees.net_global;
+      force.net_global = gardees.net_global;
+      force.brut = gardees.brut;
       majCible();
     });
     garder.addEventListener('click', () => { garderCases(); majCible(); });
@@ -588,10 +599,11 @@ async function majCible() {
   // Le grade du profil (depuis le 10/12/2026) : sa classe (0602 -> 6) choisit la retraite complémentaire du calcul
   // de paie. Vide : la classe de config/paie.yaml.
   const grade = $('grade').value.trim() || null;
-  // Un net imposé : le serveur part de ce net et retrouve le brut (le brut envoyé ne sert plus).
-  tapees.net_global = netForce;
+  // Un net imposé : le serveur part de ce net et retrouve le brut. Un brut imposé : la référence = brut + FR + IV.
+  tapees.net_global = force.net_global;
+  tapees.brut = force.brut;
   const corps = valeurs => ({reference, fr_mensuel: mensuelDe(valeurs)('fr_annuel'), iv_mensuel: mensuelDe(valeurs)('iv_annuel'),
-                             niveau: $('niveau').value, age, grade, net_global: valeurs.net_global});
+                             niveau: $('niveau').value, age, grade, net_global: valeurs.net_global, brut: valeurs.brut});
   const brouillon = enBrouillon();
   // Les montants que le FR ou l'IV tapé touche : ceux de la case dont la valeur diffère du fichier.
   const touches = new Set(CASES.filter(cle => {
@@ -622,21 +634,21 @@ async function majCible() {
     const comparable = actuelle && cibleSim[cle] != null && actuelle[cle] != null;
     const change = !!comparable && !c.entree && cibleSim[cle] !== actuelle[cle], touche = touches.has(cle);
     c.tr.classList.toggle('changed', change || bouge);
-    if (cle === 'net_global' && c.entree) {
-      // La case du net : le net imposé, sinon le net calculé. Changé et pas gardé : l'ancien net barré devant.
-      const modifie = netModifie(), differe = !!comparable && cibleSim[cle] !== actuelle[cle];
+    if (CASES_FORCEES.includes(cle) && c.entree) {
+      // La case du net ou du brut : le montant imposé, sinon le calculé. Changé et pas gardé : l'ancien barré devant.
+      const modifie = forceModifiee(cle), differe = !!comparable && cibleSim[cle] !== actuelle[cle];
       c.tr.classList.toggle('changed', differe || bouge || modifie);
       c.tr.classList.toggle('brouillon-ligne', modifie);
-      c.entree.value = netForce ?? cibleSim.net_global ?? '';
+      c.entree.value = force[cle] ?? cibleSim[cle] ?? '';
       if (modifie) {
         lignesTouchees += 1;
-        c.delta.replaceChildren(node('s', avant ? mad(avant.net_global) : '', 'avant'));
+        c.delta.replaceChildren(node('s', avant ? mad(avant[cle]) : '', 'avant'));
       } else {
         c.delta.textContent = !differe ? '' : actuelle[cle] ? `${signe(ecart / actuelle[cle] * 100)} %` : `${signeMad(ecart)} MAD`;
       }
       c.th.querySelector('.badge-modifie, .badge-impose')?.remove();
       if (modifie) c.th.append(' ', node('span', 'modifié', 'badge-modifie'));
-      else if (netForce != null) c.th.append(' ', node('span', 'imposé, la référence suit', 'badge-impose'));
+      else if (force[cle] != null) c.th.append(' ', node('span', 'imposé, la référence suit', 'badge-impose'));
       continue;
     }
     c.tr.classList.toggle('brouillon-ligne', bouge || (!!c.entree && brouillon && valeurCase(cle) !== gardees[cle]));
