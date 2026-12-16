@@ -13,6 +13,8 @@ let mode = 'salarie';
 // - vrai : son vrai profil, case par case, pour repérer les cases modifiées ;
 // - predit : le salaire prédit pour son profil modifié (vide tant qu'aucune case n'est modifiée).
 let salarie = null, vrai = null, predit = null;
+// La grille (Min / Mid / Max) du profil de la situation cible, pour avertir quand sa référence dépasse le Max.
+let grilleCible = null;
 const fmt = value => value == null ? 'Indisponible' : new Intl.NumberFormat('fr-FR', {maximumFractionDigits: 2}).format(value);
 // Un salaire s'écrit en MAD entiers, sans virgule : « 128 730 ».
 const mad = value => value == null ? 'Indisponible' : new Intl.NumberFormat('fr-FR', {maximumFractionDigits: 0}).format(value);
@@ -404,7 +406,8 @@ function caseAnnuelle(cle, nom) {
   Object.assign(entree, {type: 'number', min: 0, step: 1, id: 'cible-' + cle, placeholder: '0',
     value: salarie ? salarie.actuelle[cle] : 0});
   entree.setAttribute('aria-label', nom + ', en MAD');
-  entree.addEventListener('change', majCible);
+  // Une case vidée reprend son montant de départ (celui du salarié, 0 pour un nouveau collaborateur).
+  entree.addEventListener('change', () => { if (entree.value === '') entree.value = departCase(cle); majCible(); });
   return entree;
 }
 // La case du salaire net mensuel global (net + FR + IV, depuis le 09/12/2026 ; d'abord le net mensuel, remplacé
@@ -534,10 +537,9 @@ function construireCible() {
   }));
 }
 // Les lignes qu'une case FR ou IV modifiée fait bouger. Sert à écrire « Actuel : ... » devant la case.
-// La référence reste fixe (décision du 16/12/2026, la grille est aussi en référence) : un FR ou un IV de plus,
-// c'est autant de brut en moins, donc d'autres cotisations et un autre IR.
-const TOUCHES = {fr_annuel: ['fr_annuel', 'brut', 'cotisations_mensuelles', 'ir_mensuel', 'net_global', 'cout_employeur'],
-                 iv_annuel: ['iv_annuel', 'brut', 'cotisations_mensuelles', 'ir_mensuel', 'net_global', 'cout_employeur']};
+// Le brut reste fixe (décision du 16/12/2026 au soir) : un FR ou un IV de plus s'ajoute, et la référence suit.
+const TOUCHES = {fr_annuel: ['fr_annuel', 'reference', 'net_global', 'cout_employeur'],
+                 iv_annuel: ['iv_annuel', 'reference', 'net_global', 'cout_employeur']};
 const CASES = ['fr_annuel', 'iv_annuel'];
 // ---------- Avant / après (concept A, retenu le 09/12/2026) ----------
 // On change le FR ou l'IV de la situation cible : chaque ligne touchée montre l'ancien montant barré, l'écart et
@@ -547,7 +549,10 @@ const CASES = ['fr_annuel', 'iv_annuel'];
 // gardees : les montants annuels gardés des deux cases (null = case vide), et le net global et le brut imposés gardés
 // (null = calculé). Un net ou un brut tapé compte comme un changement, avec le même avant / après.
 let gardees = null;
-const valeurCase = cle => cellules[cle].entree.value === '' ? null : Number(cellules[cle].entree.value);
+// Une case FR ou IV vidée vaut son montant de départ (0 pour un nouveau collaborateur) : elle ne compte pas comme
+// un changement.
+const departCase = cle => salarie ? salarie.actuelle[cle] ?? 0 : 0;
+const valeurCase = cle => cellules[cle].entree.value === '' ? departCase(cle) : Number(cellules[cle].entree.value);
 const garderCases = () => { gardees = {...Object.fromEntries(CASES.map(cle => [cle, valeurCase(cle)])), net_global: force.net_global, brut: force.brut}; };
 const forceModifiee = cle => !!gardees && force[cle] !== gardees[cle];
 const enBrouillon = () => !!gardees && (CASES.some(cle => valeurCase(cle) !== gardees[cle]) || CASES_FORCEES.some(forceModifiee));
@@ -578,7 +583,8 @@ function barreBrouillon() {
 }
 // Recalcule les montants de la situation cible à partir du salaire annuel de référence de la cible (le salaire
 // proposé, sinon le salaire prédit, sinon le salaire actuel ; tous sont des références depuis le 16/12/2026).
-// Le serveur en retire le FR et l'IV annuels de la cible pour trouver le brut : la référence ne bouge pas. Le serveur fait le calcul de paie du simulateur Excel (voir
+// Le serveur en retire le FR et l'IV DE DÉPART (ceux du salarié, 0 pour un nouveau collaborateur) pour trouver le
+// brut, qui ne bouge plus ; un FR ou un IV modifié s'ajoute ensuite à ce brut, et la référence suit. Le serveur fait le calcul de paie du simulateur Excel (voir
 // calcul_simple dans engine.py et paie.py), avec le FR et l'IV tapés (depuis le 09/12/2026).
 // Une ligne que le salaire brut fait changer par rapport à l'actuel passe en jaune, avec l'écart en %. Un FR ou un
 // IV tapé et pas encore gardé : avant / après sur chaque ligne touchée (voir plus haut).
@@ -602,14 +608,12 @@ async function majCible() {
   // Un net imposé : le serveur part de ce net et retrouve le brut. Un brut imposé : la référence = brut + FR + IV.
   tapees.net_global = force.net_global;
   tapees.brut = force.brut;
-  const corps = valeurs => ({reference, fr_mensuel: mensuelDe(valeurs)('fr_annuel'), iv_mensuel: mensuelDe(valeurs)('iv_annuel'),
+  const corps = valeurs => ({reference, fr_depart: departCase('fr_annuel') / 12, iv_depart: departCase('iv_annuel') / 12,
+                             fr_mensuel: mensuelDe(valeurs)('fr_annuel'), iv_mensuel: mensuelDe(valeurs)('iv_annuel'),
                              niveau: $('niveau').value, age, grade, net_global: valeurs.net_global, brut: valeurs.brut});
   const brouillon = enBrouillon();
   // Les montants que le FR ou l'IV tapé touche : ceux de la case dont la valeur diffère du fichier.
-  const touches = new Set(CASES.filter(cle => {
-    const tape = cellules[cle].entree.value;
-    return tape === '' ? depart(cle) != null : Number(tape) !== depart(cle);
-  }).flatMap(cle => TOUCHES[cle]));
+  const touches = new Set(CASES.filter(cle => valeurCase(cle) !== departCase(cle)).flatMap(cle => TOUCHES[cle]));
   $('cible-note').hidden = true;
   let avant = null;
   try {
@@ -686,6 +690,11 @@ async function majCible() {
     cellule.closest('tr')?.classList.toggle('changed', !!detailCible && !!detailActuel && detailCible[k] !== detailActuel[k]);
   }
   document.querySelectorAll('.detail-bascule').forEach(b => { b.disabled = !detailCible; });
+  // Une référence au-dessus du Max de la grille (un FR ou un IV ajouté, un brut ou un net tapé) : on le dit.
+  if (grilleCible && grilleCible.Max != null && cibleSim.reference > grilleCible.Max) {
+    $('cible-note').textContent = `Le salaire annuel de référence (${madU(cibleSim.reference)}) dépasse le Max de la grille (${madU(grilleCible.Max)}).`;
+    $('cible-note').hidden = false;
+  }
   const barre = barreBrouillon();
   barre.hidden = !brouillon;
   barre.querySelector('.brouillon-texte').textContent = `${lignesTouchees} changement${lignesTouchees > 1 ? 's' : ''} non gardé${lignesTouchees > 1 ? 's' : ''}`;
@@ -887,6 +896,7 @@ async function calculer() {
   if (mode === 'salarie') {
     if (!salarie) return;
     predit = null;
+    grilleCible = salarie.band;
     if (!modifiees) return renderSalarie(null, null, 0);
     if (!form.checkValidity()) return renderSalarie(null, 'Remplir les cases vides du profil pour obtenir un salaire prédit.', modifiees);
   } else if (!form.checkValidity()) {
@@ -900,6 +910,7 @@ async function calculer() {
     if (mode === 'salarie' && salarie) corps.matricule = salarie.matricule;
     const data = await demander('/api/analyze', corps, controller.signal);
     if (requestRevision !== revision) return;
+    grilleCible = data.band;
     if (mode === 'nouveau') { predit = data.regression; renderNouveau(data); }
     else { predit = versCible(data.regression); renderSalarie(data, null, modifiees); }
   } catch (error) {
@@ -957,7 +968,7 @@ async function charger(matricule) {
     const s = await demander('/api/salarie', {matricule});
     // Un métier absent de la grille n'est pas dans la liste : on ne peut pas remplir le formulaire.
     if (!(s.profile.job_family in meta.jobs)) throw new Error(`Pas de grille pour le métier de ce salarié (${s.profile.job_family}).`);
-    salarie = s; predit = null;
+    salarie = s; predit = null; grilleCible = s.band;
     $('profile-panel').hidden = false;
     remplir(s.profile);
     // Le vrai profil est relu dans le formulaire : il est ainsi écrit comme les cases l'écrivent.
@@ -1045,7 +1056,7 @@ function choisirMode(nouveauMode) {
   mode = nouveauMode;
   $('mode-salarie').setAttribute('aria-pressed', String(mode === 'salarie'));
   $('mode-nouveau').setAttribute('aria-pressed', String(mode === 'nouveau'));
-  salarie = vrai = predit = null;
+  salarie = vrai = predit = grilleCible = null;
   fermer();
   $('recherche').value = ''; $('lookup-error').hidden = true;
   form.reset();

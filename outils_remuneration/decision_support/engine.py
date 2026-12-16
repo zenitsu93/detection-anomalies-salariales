@@ -738,17 +738,28 @@ class DecisionEngine:
     def simuler(self, payload):
         """La situation cible : les montants recalculés quand on change le salaire annuel de référence, le FR ou
         l'IV mensuel (voir calcul_simple). Les montants arrivent et repartent en MAD.
-        La référence est le montant décidé (décision du 16/12/2026) : le salaire prédit, le salaire proposé et la
-        grille sont des références. Changer le FR ou l'IV la garde : c'est le brut (référence − FR − IV) qui bouge.
-        Exemple : référence 300 000, FR 36 000 et IV 18 000 par an -> brut 246 000. Pourquoi pas le brut fixe : le FR
-        ajouté par-dessus ferait dépasser à la référence le salaire proposé, et le Max de la grille sans le dire. Le niveau de la cible donne le taux
-        du bonus cible ; l'âge et le grade (facultatifs), la retraite complémentaire du calcul de paie."""
+        Le niveau de la cible donne le taux du bonus cible ; l'âge et le grade (facultatifs), la retraite
+        complémentaire du calcul de paie.
+        Le brut de la cible (décision du 16/12/2026, au soir) : la référence reçue (le salaire proposé, qui contient
+        déjà le FR et l'IV du salarié) moins le FR et l'IV DE DÉPART (fr_depart, iv_depart : ceux du salarié, 0 pour
+        un nouveau collaborateur). Ensuite, un FR ou un IV modifié S'AJOUTE : le brut ne bouge pas et la référence
+        suit, comme dans le simulateur Excel quand on change la case C4 ou C5. Pourquoi : une indemnité se verse en
+        plus du salaire de base, on ne baisse pas le salaire de base pour la payer. Exemple : référence 151 961 sans FR
+        ni IV -> brut 151 961 ; IV passé à 1 000 par mois -> brut 151 961, référence 163 961, net global +1 000."""
         if not isinstance(payload, dict):
             raise ValueError("La simulation doit être un objet.")
         fr = number(payload.get("fr_mensuel"), "FR mensuel", optional=True)
         iv = number(payload.get("iv_mensuel"), "IV mensuel", optional=True)
         profil = self._profil_paie(number(payload.get("age"), "Âge", optional=True), payload.get("grade"))
         reference = number(payload.get("reference"), "Salaire annuel de référence")
+        fr_depart = number(payload.get("fr_depart"), "FR mensuel de départ", optional=True)
+        iv_depart = number(payload.get("iv_depart"), "IV mensuel de départ", optional=True)
+        brut = reference - ((fr_depart or 0) + (iv_depart or 0)) * 12
+        if brut <= 0:
+            raise ValueError("Le FR et l'IV de départ dépassent le salaire annuel de référence : "
+                             "le salaire annuel de base serait nul ou négatif.")
+        # Le brut ne bouge pas avec le FR et l'IV : la référence de la cible = ce brut + le FR et l'IV de la cible.
+        reference = brut + ((fr or 0) + (iv or 0)) * 12
         # Un salaire net mensuel global tapé (net + FR + IV, depuis le 09/12/2026) : on cherche le brut annuel qui le
         # donne, avec le FR et l'IV de la cible (paie.net_vers_brut, la recherche de la macro « Brut depuis net »).
         # La référence de la cible devient ce brut + FR et IV annuels. Sans le simulateur, à l'envers :
