@@ -86,15 +86,15 @@
         </div>
         <div id="result" hidden>
           <section class="panel sim" id="sim">
-            <!-- La situation actuelle : ce que dit le fichier du salarié (salaire brut, FR, IV et ce qui s'en
-                 déduit). Aucune prédiction ici : son salaire est connu. Cachée pour un nouveau collaborateur. -->
+            <!-- La situation actuelle : ce que dit le fichier du salarié (salaire annuel de référence, FR, IV et ce
+                 qui s'en déduit, dont le brut). Aucune prédiction ici : son salaire est connu. Cachée pour un nouveau collaborateur. -->
             <div id="actuelle" class="verdict actuelle" hidden>
               <h3 class="situation">Situation actuelle</h3>
               <p class="verdict-profile" id="actuelle-profile"></p>
               <!-- Le grand chiffre de la situation actuelle : son salaire du fichier, en face du salaire prédit de
                    la situation cible, pour que les deux blocs se lisent de la même façon. -->
               <div id="actuelle-bloc">
-                <h2>Salaire brut annuel</h2>
+                <h2>Salaire annuel de référence</h2>
                 <p class="predicted"><span id="actuelle-salaire"></span> <small class="unit-label"></small></p>
                 <p class="predicted-note" id="actuelle-note"></p>
               </div>

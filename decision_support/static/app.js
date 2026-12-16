@@ -316,15 +316,16 @@ function renderFlag(r) {
 }
 
 // ---------- Les montants de la situation actuelle et de la situation cible ----------
-// Les lignes du tableau, dans l'ordre de lecture (demande du 03/12/2026) : le brut, le FR et l'IV en annuel,
-// le salaire annuel de référence (brut + FR annuel + IV annuel), le net mensuel et le net mensuel global
+// Les lignes du tableau, dans l'ordre de lecture : depuis le 16/12/2026, le salaire annuel de référence en premier
+// (c'est le salaire du fichier, du modèle et de la proposition), le FR et l'IV en annuel, puis le salaire annuel de
+// base (le brut = référence − FR annuel − IV annuel, celui que le simulateur de paie attend), le net mensuel global
 // (net + FR et IV mensuels). Le bonus cible et le total cash ne s'affichent plus depuis le 03/12/2026.
-// Exemple : brut 384 314, FR annuel 24 000, IV annuel 36 000 -> référence 444 314, net 20 560, net global 25 560.
+// Exemple : référence 444 314, FR annuel 24 000, IV annuel 36 000 -> brut 384 314, net global 25 560.
 // Depuis le 09/12/2026, le net vient du vrai calcul de paie (simulateur Excel, decision_support/paie.py), et trois
 // lignes s'ajoutent : l'IR mensuel, les cotisations salariales mensuelles et le salaire social annuel estimé (le coût employeur). Sans le
 // simulateur dans input/, ces trois lignes disent « Non disponible » et le net reste provisoire.
-const LIGNES = [['brut', 'Salaire brut annuel'], ['fr_annuel', 'FR annuel'], ['iv_annuel', 'IV annuel'],
-  ['reference', 'Salaire annuel de référence'],
+const LIGNES = [['reference', 'Salaire annuel de référence'], ['fr_annuel', 'FR annuel'], ['iv_annuel', 'IV annuel'],
+  ['brut', 'Salaire annuel de base (brut)'],
   ['cotisations_mensuelles', 'Cotisations salariales mensuelles'], ['ir_mensuel', 'IR mensuel'],
   // Plus de ligne « Salaire net mensuel » (retirée le 09/12/2026 à la demande de l'utilisateur) : le net global
   // (net + FR + IV) suffit, et c'est lui qu'on modifie.
@@ -371,14 +372,14 @@ function caseAnnuelle(cle, nom) {
 // le même jour à la demande de l'utilisateur) : elle montre le net global calculé. On y tape un net global, et le
 // serveur cherche le brut annuel qui le donne (paie.net_vers_brut, comme la macro « Brut depuis net » du
 // simulateur), avec le FR et l'IV de la cible. Une case vidée rend la
-// main au brut proposé.
+// main au salaire proposé.
 // netForce : le net tapé (null = le net se calcule depuis le brut).
 let netForce = null;
 function caseNet(nom) {
   const entree = document.createElement('input');
   Object.assign(entree, {type: 'number', min: 0, step: 1, id: 'cible-net_global', placeholder: 'calculé'});
   entree.setAttribute('aria-label', nom + ', en MAD');
-  entree.title = 'Tape un net global : le brut se recalcule. Vide la case pour revenir au brut proposé.';
+  entree.title = 'Tape un net global : le brut et la référence se recalculent. Vide la case pour revenir au salaire proposé.';
   entree.addEventListener('change', () => {
     const v = entree.value === '' ? null : Number(entree.value);
     // Le même net que celui déjà calculé ne force rien.
@@ -406,14 +407,14 @@ function proposerIvFr(p) {
 // Les six cartes du nouveau collaborateur, dans l'ordre du tableau (depuis le 03/12/2026). Les cartes FR et IV
 // annuels se remplissent (saisir : true).
 const TUILES = [
-  {cle: 'brut', nom: 'Salaire brut annuel', note: 'Le salaire prédit pour ce profil'},
+  {cle: 'reference', nom: 'Salaire annuel de référence', note: 'Le salaire prédit pour ce profil'},
   {cle: 'fr_annuel', nom: 'FR annuel', saisir: true},
   {cle: 'iv_annuel', nom: 'IV annuel', saisir: true},
-  {cle: 'reference', nom: 'Salaire annuel de référence', note: 'Brut + FR et IV annuels'},
+  {cle: 'brut', nom: 'Salaire annuel de base (brut)', note: 'Référence − FR et IV annuels'},
   {cle: 'cotisations_mensuelles', nom: 'Cotisations salariales mensuelles', note: 'CNSS, mutuelle, CIMR, assurances'},
   {cle: 'ir_mensuel', nom: 'IR mensuel', note: 'Barème de l’année du simulateur'},
-  {cle: 'net_global', nom: 'Salaire net mensuel global', note: 'Brut − cotisations − IR, + FR et IV mensuels. Tape un montant : le brut suit', net: true},
-  {cle: 'cout_employeur', nom: 'Salaire social annuel estimé', note: 'Brut + FR + IV + charges patronales'}];
+  {cle: 'net_global', nom: 'Salaire net mensuel global', note: 'Brut − cotisations − IR, + FR et IV mensuels. Tape un montant : la référence suit', net: true},
+  {cle: 'cout_employeur', nom: 'Salaire social annuel estimé', note: 'Référence + charges patronales'}];
 function construireTuiles() {
   cellules = {};
   // Une seule présentation à la fois : le tableau du mode salarié est vidé (ses cases FR / IV ont les mêmes noms).
@@ -466,8 +467,10 @@ function construireCible() {
   }));
 }
 // Les lignes qu'une case FR ou IV modifiée fait bouger. Sert à écrire « Actuel : ... » devant la case.
-const TOUCHES = {fr_annuel: ['fr_annuel', 'reference', 'net_global', 'cout_employeur'],
-                 iv_annuel: ['iv_annuel', 'reference', 'net_global', 'cout_employeur']};
+// La référence reste fixe (décision du 16/12/2026, la grille est aussi en référence) : un FR ou un IV de plus,
+// c'est autant de brut en moins, donc d'autres cotisations et un autre IR.
+const TOUCHES = {fr_annuel: ['fr_annuel', 'brut', 'cotisations_mensuelles', 'ir_mensuel', 'net_global', 'cout_employeur'],
+                 iv_annuel: ['iv_annuel', 'brut', 'cotisations_mensuelles', 'ir_mensuel', 'net_global', 'cout_employeur']};
 const CASES = ['fr_annuel', 'iv_annuel'];
 // ---------- Avant / après (concept A, retenu le 09/12/2026) ----------
 // On change le FR ou l'IV de la situation cible : chaque ligne touchée montre l'ancien montant barré, l'écart et
@@ -505,17 +508,18 @@ function barreBrouillon() {
   (mode === 'nouveau' ? $('tuiles') : $('cible-note')).after(barre);
   return barre;
 }
-// Recalcule les montants de la situation cible à partir du salaire brut de la cible (le salaire proposé, sinon
-// le salaire prédit, sinon le salaire actuel). Le serveur fait le calcul de paie du simulateur Excel (voir
+// Recalcule les montants de la situation cible à partir du salaire annuel de référence de la cible (le salaire
+// proposé, sinon le salaire prédit, sinon le salaire actuel ; tous sont des références depuis le 16/12/2026).
+// Le serveur en retire le FR et l'IV annuels de la cible pour trouver le brut : la référence ne bouge pas. Le serveur fait le calcul de paie du simulateur Excel (voir
 // calcul_simple dans engine.py et paie.py), avec le FR et l'IV tapés (depuis le 09/12/2026).
 // Une ligne que le salaire brut fait changer par rapport à l'actuel passe en jaune, avec l'écart en %. Un FR ou un
 // IV tapé et pas encore gardé : avant / après sur chaque ligne touchée (voir plus haut).
 async function majCible() {
   const predite = predit && predit.predicted != null ? predit.predicted : null;
   if (!salarie && predite == null && propose == null) return;
-  // Le salaire brut de la cible : le salaire retenu (jamais plus bas que l'actuel pour un salarié).
+  // Le salaire annuel de référence de la cible : le salaire retenu (jamais plus bas que l'actuel pour un salarié).
   // Depuis le 04/12/2026, le salaire proposé ; sans proposition, comme avant.
-  const numero = ++revisionCible, brut = propose ?? (predite != null ? salaireRetenu(predit) : salarie.salary);
+  const numero = ++revisionCible, reference = propose ?? (predite != null ? salaireRetenu(predit) : salarie.salary);
   // Le FR et l'IV annuels de départ : ceux du fichier pour un salarié, rien pour un nouveau collaborateur.
   const depart = cle => salarie && salarie[cle === 'fr_annuel' ? 'fr_renseigne' : 'iv_renseigne'] ? salarie.actuelle[cle] : null;
   if (!gardees) garderCases();
@@ -529,7 +533,7 @@ async function majCible() {
   const grade = $('grade').value.trim() || null;
   // Un net imposé : le serveur part de ce net et retrouve le brut (le brut envoyé ne sert plus).
   tapees.net_global = netForce;
-  const corps = valeurs => ({brut, fr_mensuel: mensuelDe(valeurs)('fr_annuel'), iv_mensuel: mensuelDe(valeurs)('iv_annuel'),
+  const corps = valeurs => ({reference, fr_mensuel: mensuelDe(valeurs)('fr_annuel'), iv_mensuel: mensuelDe(valeurs)('iv_annuel'),
                              niveau: $('niveau').value, age, grade, net_global: valeurs.net_global});
   const brouillon = enBrouillon();
   // Les montants que le FR ou l'IV tapé touche : ceux de la case dont la valeur diffère du fichier.
@@ -540,7 +544,7 @@ async function majCible() {
   $('cible-note').hidden = true;
   let avant = null;
   try {
-    // Deux calculs en brouillon : la version tapée et la version gardée (« avant »), avec le même brut.
+    // Deux calculs en brouillon : la version tapée et la version gardée (« avant »), avec la même référence.
     [cibleSim, avant] = await Promise.all([demander('/api/simuler', corps(tapees)),
                                            brouillon ? demander('/api/simuler', corps(gardees)) : null]);
   } catch (error) {
@@ -575,7 +579,7 @@ async function majCible() {
       }
       c.th.querySelector('.badge-modifie, .badge-impose')?.remove();
       if (modifie) c.th.append(' ', node('span', 'modifié', 'badge-modifie'));
-      else if (netForce != null) c.th.append(' ', node('span', 'imposé, le brut suit', 'badge-impose'));
+      else if (netForce != null) c.th.append(' ', node('span', 'imposé, la référence suit', 'badge-impose'));
       continue;
     }
     c.tr.classList.toggle('brouillon-ligne', bouge || (!!c.entree && brouillon && valeurCase(cle) !== gardees[cle]));

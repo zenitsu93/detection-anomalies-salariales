@@ -194,11 +194,15 @@ def preparer_fichier_employes(table):
     return table
 
 
-def calcul_simple(brut, fr_mensuel, iv_mensuel, taux=None, parametres=None, profil=None):
-    """Les montants d'une situation (actuelle ou cible), en MAD entiers, à partir du salaire brut annuel et
-    des deux montants mensuels.
+def calcul_simple(reference, fr_mensuel, iv_mensuel, taux=None, parametres=None, profil=None):
+    """Les montants d'une situation (actuelle ou cible), en MAD entiers, à partir du salaire annuel de référence
+    et des deux montants mensuels.
+    Depuis le 16/12/2026 : le salaire du fichier (Fixe_Annuel_MAD) est le salaire annuel de référence (SAR),
+    pas le brut. Le salaire prédit et le salaire proposé le sont donc aussi. Le brut (salaire annuel de base,
+    SAB), celui que le simulateur de paie attend, s'en déduit : SAR − FR annuel − IV annuel.
     - FR et IV annuels : le mensuel × 12 ;
-    - salaire annuel de référence : brut + FR annuel + IV annuel ;
+    - salaire annuel de base (brut) : référence − FR annuel − IV annuel ; ValueError s'il n'est pas positif
+      (FR et IV plus grands que la référence) ;
     - salaire net mensuel : depuis le 09/12/2026, le vrai calcul du simulateur Excel (paie.brut_vers_net), quand
       ses paramètres sont chargés ; sinon, comme avant, le brut mensuel × NET_SUR_BRUT (« calcul » = « provisoire ») ;
     - IR mensuel, cotisations salariales mensuelles et coût employeur annuel (brut + FR + IV + charges
@@ -207,10 +211,13 @@ def calcul_simple(brut, fr_mensuel, iv_mensuel, taux=None, parametres=None, prof
     - bonus cible annuel (depuis le 02/12/2026) : le taux du niveau × le salaire annuel de référence ;
     - total cash cible annuel : le salaire annuel de référence + le bonus cible.
     Sans taux pour le niveau, le bonus et le total cash sont None (« Non disponible »), pas 0.
-    Exemple avec le vrai calcul (classe 6, 39 ans) : brut 200 000, FR 2 000 / mois, IV 1 000 / mois -> net
-    12 439, IR 1 834, cotisations 2 394, net global 15 439, coût employeur 294 544."""
+    Exemple avec le vrai calcul (classe 6, 39 ans) : référence 236 000, FR 2 000 / mois, IV 1 000 / mois -> brut
+    200 000, net 12 439, IR 1 834, cotisations 2 394, net global 15 439, coût employeur 294 544."""
     fr, iv = fr_mensuel or 0, iv_mensuel or 0
-    reference = brut + (fr + iv) * 12
+    brut = reference - (fr + iv) * 12
+    if brut <= 0:
+        raise ValueError("Le FR et l'IV annuels dépassent le salaire annuel de référence : "
+                         "le salaire annuel de base serait nul ou négatif.")
     bonus = None if taux is None else taux * reference
     if parametres is not None:
         paie_ = paie.brut_vers_net(parametres, brut, fr, iv, profil)
@@ -725,18 +732,23 @@ class DecisionEngine:
         return profil
 
     def simuler(self, payload):
-        """La situation cible : les montants recalculés quand on change le brut, le FR ou l'IV mensuel
-        (voir calcul_simple). Les montants arrivent et repartent en MAD. Le niveau de la cible donne le taux
+        """La situation cible : les montants recalculés quand on change le salaire annuel de référence, le FR ou
+        l'IV mensuel (voir calcul_simple). Les montants arrivent et repartent en MAD.
+        La référence est le montant décidé (décision du 16/12/2026) : le salaire prédit, le salaire proposé et la
+        grille sont des références. Changer le FR ou l'IV la garde : c'est le brut (référence − FR − IV) qui bouge.
+        Exemple : référence 300 000, FR 36 000 et IV 18 000 par an -> brut 246 000. Pourquoi pas le brut fixe : le FR
+        ajouté par-dessus ferait dépasser à la référence le salaire proposé, et le Max de la grille sans le dire. Le niveau de la cible donne le taux
         du bonus cible ; l'âge et le grade (facultatifs), la retraite complémentaire du calcul de paie."""
         if not isinstance(payload, dict):
             raise ValueError("La simulation doit être un objet.")
         fr = number(payload.get("fr_mensuel"), "FR mensuel", optional=True)
         iv = number(payload.get("iv_mensuel"), "IV mensuel", optional=True)
         profil = self._profil_paie(number(payload.get("age"), "Âge", optional=True), payload.get("grade"))
-        brut = number(payload.get("brut"), "Salaire brut annuel")
+        reference = number(payload.get("reference"), "Salaire annuel de référence")
         # Un salaire net mensuel global tapé (net + FR + IV, depuis le 09/12/2026) : on cherche le brut annuel qui le
         # donne, avec le FR et l'IV de la cible (paie.net_vers_brut, la recherche de la macro « Brut depuis net »).
-        # Ce brut remplace celui de la cible. Sans le simulateur, à l'envers : (global − FR − IV) × 12 / NET_SUR_BRUT.
+        # La référence de la cible devient ce brut + FR et IV annuels. Sans le simulateur, à l'envers :
+        # (global − FR − IV) × 12 / NET_SUR_BRUT.
         net = number(payload.get("net_global"), "Salaire net mensuel global", optional=True)
         if net is not None:
             if net <= (fr or 0) + (iv or 0):
@@ -745,7 +757,8 @@ class DecisionEngine:
                 brut = (net - (fr or 0) - (iv or 0)) * 12 / NET_SUR_BRUT
             else:
                 brut = paie.net_vers_brut(self.paie_parametres, net, fr, iv, profil)
-        resultat = calcul_simple(brut, fr, iv, self._taux(payload.get("niveau")), self.paie_parametres, profil)
+            reference = brut + ((fr or 0) + (iv or 0)) * 12
+        resultat = calcul_simple(reference, fr, iv, self._taux(payload.get("niveau")), self.paie_parametres, profil)
         return {**resultat, "net_impose": net is not None}
 
     def _noms(self, table):
@@ -858,8 +871,12 @@ class DecisionEngine:
             else:
                 montants[cle_montant], sources[cle_montant] = 0, "sans barème"
         fr, iv = montants["fr"], montants["iv"]
-        actuelle = calcul_simple(mad(salaire), fr, iv, self._taux(ligne.Niveau), self.paie_parametres,
-                                 self._profil_paie(pd.to_numeric(ligne.get("Age"), errors="coerce"), profil["grade"]))
+        # Le salaire du fichier est sa référence (SAR) : calcul_simple en retire le FR et l'IV pour trouver son brut.
+        try:
+            actuelle = calcul_simple(mad(salaire), fr, iv, self._taux(ligne.Niveau), self.paie_parametres,
+                                     self._profil_paie(pd.to_numeric(ligne.get("Age"), errors="coerce"), profil["grade"]))
+        except ValueError as erreur:
+            raise ValueError(f"Matricule {key(ligne.Matricule)} : {erreur}") from None
         # Ses comparables aujourd'hui : même entité et même poste, sinon même entité et même niveau, sans lui.
         comparables = self._comparables(entite_cle, ligne.Niveau, poste, ligne.Matricule)
         # La proposition sans changement de profil (revue annuelle) : pas de saut de poste, S_ML = salaire actuel.

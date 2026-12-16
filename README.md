@@ -17,7 +17,7 @@ Cinq fichiers Excel, plus le simulateur de paie, à déposer dans `input/` avec 
 | `Code_Poste` | code du poste, écrit comme dans `bareme_iv_fr.xlsx` |
 | **`Niveau`** | niveau du poste, en nombre |
 | `Grade` | grade de paie sur 4 chiffres, la classe puis l'échelon (`0602` = classe 6, échelon 02), comme dans le simulateur de paie ; ce n'est pas le niveau. Sert au calcul du net dans l'aide à la décision (vide : la classe de `config/paie.yaml`) |
-| **`Fixe_Annuel_MAD`** | salaire fixe annuel brut, en MAD (par exemple 221170) |
+| **`Fixe_Annuel_MAD`** | salaire annuel de référence (SAR), en MAD (par exemple 221170) : brut + FR et IV annuels ; l'aide à la décision en retire le FR et l'IV pour trouver le brut |
 | `FR_Mensuel` | frais de représentation par mois, en MAD (vide : repris du barème) |
 | `IV_Mensuel` | indemnité variable par mois, en MAD (vide : reprise du barème) |
 | `Age` | âge, en années |
