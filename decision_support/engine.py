@@ -297,6 +297,20 @@ def key(value):
     return text[:-2] if text.endswith(".0") else text
 
 
+def lire_exo_ir(value):
+    """L'exonération d'IR (colonne Exo_IR du fichier des salariés, case du profil ; demande du 16/12/2026), écrite
+    O ou N comme la case C13 du simulateur Excel. Rend True (O), False (N) ou None (vide : le réglage exo_ir de
+    config/paie.yaml, non par défaut). Les majuscules, « Oui » et « Non » sont acceptés ; autre chose : ValueError."""
+    texte = sans_accent(key(value)).upper()
+    if not texte:
+        return None
+    if texte in ("O", "OUI", "Y", "YES", "1", "TRUE", "VRAI"):
+        return True
+    if texte in ("N", "NON", "NO", "0", "FALSE", "FAUX"):
+        return False
+    raise ValueError(f"Exonération IR : écrire O ou N (lu : {key(value)}).")
+
+
 def cle_matricule(value):
     """Un matricule tel qu'on le compare : sans espaces autour, en majuscules (« mat00045 » trouve
     « Mat00045 »), et, s'il n'est fait que de chiffres, sans les zéros du début. Pourquoi (15/12/2026) :
@@ -449,7 +463,7 @@ class DecisionEngine:
         # Le grade de paie aussi (depuis le 10/12/2026) : 0602 lu comme un nombre deviendrait 602.
         # Le matricule aussi (15/12/2026) : écrit en texte (00012345), il garde ses zéros.
         def read(name):
-            return pd.read_excel(root / "input" / name, dtype={"Code_Poste": str, "Grade": str, "Matricule": str})
+            return pd.read_excel(root / "input" / name, dtype={"Code_Poste": str, "Grade": str, "Matricule": str, "Exo_IR": str})
 
         market = read("market.xlsx") if (root / "input" / "market.xlsx").exists() else None
         # La table des taux de bonus est facultative : sans elle, le bonus cible est « Non disponible ».
@@ -723,11 +737,16 @@ class DecisionEngine:
     def _en_mad(montants):
         return None if montants is None else {c: mad(v) for c, v in montants.items()}
 
-    def _profil_paie(self, age=None, grade=None):
+    def _profil_paie(self, age=None, grade=None, exo_ir=None):
         """Le profil du calcul de paie : celui de config/paie.yaml, avec l'âge de la personne quand il est connu,
         et depuis le 10/12/2026 la classe et l'échelon tirés de son grade (paie.lire_grade, 0602 = classe 6,
-        échelon 02). Sans grade, la classe de config/paie.yaml. Un grade illisible : ValueError."""
+        échelon 02). Sans grade, la classe de config/paie.yaml. Un grade illisible : ValueError.
+        Depuis le 16/12/2026, l'exonération d'IR (O / N, voir lire_exo_ir) : O, l'IR vaut 0 comme dans l'Excel
+        (l'IR théorique reste calculé) ; vide, le réglage de config/paie.yaml."""
         profil = self.paie_profil
+        exo = lire_exo_ir(exo_ir)
+        if exo is not None:
+            profil = dataclasses.replace(profil, exo_ir=exo)
         if age is not None and not pd.isna(age):
             profil = dataclasses.replace(profil, age=float(age))
         lu = paie.lire_grade(grade)
@@ -750,7 +769,8 @@ class DecisionEngine:
             raise ValueError("La simulation doit être un objet.")
         fr = number(payload.get("fr_mensuel"), "FR mensuel", optional=True)
         iv = number(payload.get("iv_mensuel"), "IV mensuel", optional=True)
-        profil = self._profil_paie(number(payload.get("age"), "Âge", optional=True), payload.get("grade"))
+        profil = self._profil_paie(number(payload.get("age"), "Âge", optional=True), payload.get("grade"),
+                                   payload.get("exo_ir"))
         reference = number(payload.get("reference"), "Salaire annuel de référence")
         fr_depart = number(payload.get("fr_depart"), "FR mensuel de départ", optional=True)
         iv_depart = number(payload.get("iv_depart"), "IV mensuel de départ", optional=True)
@@ -853,6 +873,13 @@ class DecisionEngine:
         except ValueError:
             grade = None
         profil["grade"] = grade[0] if grade else ""
+        # L'exonération d'IR (depuis le 16/12/2026, colonne Exo_IR, facultative), écrite O ou N dans la case du
+        # profil. Illisible ou vide dans le fichier : la case reste vide (réglage de config/paie.yaml, non).
+        try:
+            exo = lire_exo_ir(ligne.get("Exo_IR"))
+        except ValueError:
+            exo = None
+        profil["exo_ir"] = "" if exo is None else "O" if exo else "N"
         for field in self.fields:
             valeur = ligne.get(field["name"])
             if field["kind"] == "choice":
@@ -894,7 +921,8 @@ class DecisionEngine:
         # Le salaire du fichier est sa référence (SAR) : calcul_simple en retire le FR et l'IV pour trouver son brut.
         try:
             actuelle = calcul_simple(mad(salaire), fr, iv, self._taux(ligne.Niveau), self.paie_parametres,
-                                     self._profil_paie(pd.to_numeric(ligne.get("Age"), errors="coerce"), profil["grade"]))
+                                     self._profil_paie(pd.to_numeric(ligne.get("Age"), errors="coerce"), profil["grade"],
+                                                       profil["exo_ir"]))
         except ValueError as erreur:
             raise ValueError(f"Matricule {key(ligne.Matricule)} : {erreur}") from None
         # Ses comparables aujourd'hui : même entité et même poste, sinon même entité et même niveau, sans lui.

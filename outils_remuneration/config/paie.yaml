@@ -11,7 +11,8 @@ fichier: Simulateur_de_Salaire_V2.xlsm
 #   vient du grade de la personne (colonne Grade du fichier des salariés, ou case Grade du profil) : celle-ci
 #   ne sert que quand le grade est vide.
 # - age : remplacé par l'âge du salarié (colonne Age) ou celui saisi dans le profil, quand il est connu.
-# - titulaire, etranger (pas de CIMR), exo_ir : comme les cases O / N de l'Excel.
+# - titulaire, etranger (pas de CIMR), exo_ir : comme les cases O / N de l'Excel. Depuis le 16/12/2026, exo_ir
+#   vient de la colonne Exo_IR du salarié (ou de la case du profil) : celui-ci ne sert que quand elle est vide.
 # - option_retraite : 0, 1 ou 2 ; vide = choisie selon l'âge, comme dans l'Excel.
 # - annee : choisit le barème IR et les frais professionnels (2027 et après : PLF 2027).
 profil_defaut:

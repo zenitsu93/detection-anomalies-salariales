@@ -89,8 +89,11 @@ function marquer() {
   return nombre;
 }
 // Écrit la valeur d'une case comme on la lit : un nombre avec sa virgule, « non renseigné » s'il n'y a rien.
+// Pour une liste, le libellé de l'option (« Oui » pour O dans l'exonération d'IR).
 function ecrit(champ, valeur) {
-  return valeur == null || valeur === '' ? 'non renseigné' : champ.type === 'number' ? fmt(Number(valeur)) : valeur;
+  if (valeur == null || valeur === '') return 'non renseigné';
+  if (champ.tagName === 'SELECT') return [...champ.options].find(o => o.value === String(valeur))?.textContent ?? valeur;
+  return champ.type === 'number' ? fmt(Number(valeur)) : valeur;
 }
 // Remet dans le formulaire le profil reçu du serveur. Le métier d'abord : c'est lui qui donne la
 // liste des niveaux.
@@ -605,12 +608,14 @@ async function majCible() {
   // Le grade du profil (depuis le 10/12/2026) : sa classe (0602 -> 6) choisit la retraite complémentaire du calcul
   // de paie. Vide : la classe de config/paie.yaml.
   const grade = $('grade').value.trim() || null;
+  // L'exonération d'IR du profil (depuis le 16/12/2026) : O, l'IR vaut 0. Vide : non.
+  const exo_ir = $('exo-ir').value || null;
   // Un net imposé : le serveur part de ce net et retrouve le brut. Un brut imposé : la référence = brut + FR + IV.
   tapees.net_global = force.net_global;
   tapees.brut = force.brut;
   const corps = valeurs => ({reference, fr_depart: departCase('fr_annuel') / 12, iv_depart: departCase('iv_annuel') / 12,
                              fr_mensuel: mensuelDe(valeurs)('fr_annuel'), iv_mensuel: mensuelDe(valeurs)('iv_annuel'),
-                             niveau: $('niveau').value, age, grade, net_global: valeurs.net_global, brut: valeurs.brut});
+                             niveau: $('niveau').value, age, grade, exo_ir, net_global: valeurs.net_global, brut: valeurs.brut});
   const brouillon = enBrouillon();
   // Les montants que le FR ou l'IV tapé touche : ceux de la case dont la valeur diffère du fichier.
   const touches = new Set(CASES.filter(cle => valeurCase(cle) !== departCase(cle)).flatMap(cle => TOUCHES[cle]));
