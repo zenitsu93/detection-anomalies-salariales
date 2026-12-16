@@ -331,8 +331,45 @@ const LIGNES = [['reference', 'Salaire annuel de référence'], ['fr_annuel', 'F
   // (net + FR + IV) suffit, et c'est lui qu'on modifie.
   ['net_global', 'Salaire net mensuel global'],
   ['cout_employeur', 'Salaire social annuel estimé']];
+// Le détail des cotisations salariales mensuelles (demande du 16/12/2026) : les six retenues, sous les noms de la
+// fiche Simulateur_Indiv de l'Excel (B16 à B21), pour comparer ligne à ligne. Replié par défaut : un clic sur la
+// ligne « Cotisations salariales mensuelles » le déplie dans les deux situations à la fois (les tableaux restent
+// alignés). Sans le simulateur dans input/, pas de détail, donc pas de bouton.
+const DETAIL_COTISATIONS = [['cnss', 'Retenue CNSS (mensuelle)'], ['mutuelle', 'Retenue Mutuelle (mensuelle)'],
+  ['assurances', 'Retenue Assurances (mensuelle)'], ['cimr', 'Cotisation C.I.M.R. (mensuelle)'],
+  ['retraite_complementaire', 'Retraite complémentaire (mensuelle)'], ['fonds_solidarite', 'Fonds de solidarité (mensuel)']];
+let detailOuvert = false;
+function appliquerDetail() {
+  document.querySelectorAll('.sous-cotisation').forEach(el => { el.hidden = !detailOuvert; });
+  document.querySelectorAll('.detail-bascule').forEach(b => b.setAttribute('aria-expanded', String(detailOuvert)));
+}
+// Le bouton à mettre devant le nom de la ligne des cotisations : le nom lui-même devient cliquable.
+function boutonDetail(nom) {
+  const bouton = node('button', '', 'detail-bascule');
+  bouton.type = 'button';
+  bouton.title = 'Voir le détail des cotisations, comme dans le simulateur';
+  bouton.setAttribute('aria-expanded', String(detailOuvert));
+  bouton.append(node('span', '▸', 'detail-chevron'), nom);
+  bouton.addEventListener('click', () => { detailOuvert = !detailOuvert; appliquerDetail(); });
+  return bouton;
+}
+// Les six lignes du détail, sous la ligne des cotisations. valeurs : {cnss: ..., ...}, ou null (montants vides).
+// Rend les lignes et les cellules de montant, pour les remplir plus tard (situation cible).
+function lignesDetail(valeurs) {
+  const montants = {};
+  const lignes = DETAIL_COTISATIONS.map(([k, nom]) => {
+    const tr = document.createElement('tr'), td = document.createElement('td');
+    tr.className = 'sous-cotisation';
+    tr.hidden = !detailOuvert;
+    montants[k] = node('span', valeurs ? madN(valeurs[k]) : '', 'montant');
+    td.append(montants[k]);
+    tr.append(node('th', nom), td);
+    return tr;
+  });
+  return {lignes, montants};
+}
 // La situation cible : les cellules de montant (pour les remplir) et les deux cases FR / IV mensuels.
-let cellules = {}, cibleSim = null, revisionCible = 0;
+let cellules = {}, cellulesDetail = {}, cibleSim = null, revisionCible = 0;
 function renderActuelle() {
   const a = salarie.actuelle, table = $('actuelle-lignes');
   $('actuelle-profile').textContent = ligneProfil(salarie.profile);
@@ -344,13 +381,15 @@ function renderActuelle() {
   // D'où viennent le FR et l'IV (depuis le 02/12/2026) : le barème de son code poste, sinon 0, avec « non régi
   // par un barème indemnitaire » (mots du 03/12/2026).
   const ORIGINE = {'barème': 'barème du poste', 'sans barème': SANS_BAREME};
-  table.replaceChildren(...LIGNES.map(([cle, nom]) => {
-    const tr = document.createElement('tr'), th = node('th', nom);
+  table.replaceChildren(...LIGNES.flatMap(([cle, nom]) => {
+    const detail = cle === 'cotisations_mensuelles' && a.cotisations_detail;
+    const tr = document.createElement('tr'), th = detail ? node('th', '') : node('th', nom);
+    if (detail) th.append(boutonDetail(nom));
     tr.className = 'ligne-' + cle;
     const origine = cle === 'fr_annuel' ? salarie.fr_source : cle === 'iv_annuel' ? salarie.iv_source : null;
     if (ORIGINE[origine]) th.append(' ', node('span', ORIGINE[origine], 'propose'));
     tr.append(th, node('td', madN(a[cle])));
-    return tr;
+    return detail ? [tr, ...lignesDetail(a.cotisations_detail).lignes] : [tr];
   }));
 }
 // Construit le tableau de la situation cible : une ligne par montant, avec une case à modifier pour le FR et
@@ -417,6 +456,7 @@ const TUILES = [
   {cle: 'cout_employeur', nom: 'Salaire social annuel estimé', note: 'Référence + charges patronales'}];
 function construireTuiles() {
   cellules = {};
+  cellulesDetail = {};
   // Une seule présentation à la fois : le tableau du mode salarié est vidé (ses cases FR / IV ont les mêmes noms).
   $('cible-lignes').replaceChildren();
   $('tuiles').replaceChildren(...TUILES.map(t => {
@@ -432,11 +472,23 @@ function construireTuiles() {
     } else {
       valeur.append(montant);
     }
-    const nom = node('p', t.nom, 'tuile-nom');
+    const nom = node('p', '', 'tuile-nom');
+    nom.append(t.cle === 'cotisations_mensuelles' ? boutonDetail(t.nom) : t.nom);
+    // Sous la carte des cotisations : le détail des six retenues, replié (voir DETAIL_COTISATIONS).
+    let liste = null;
+    if (t.cle === 'cotisations_mensuelles') {
+      liste = node('dl', '', 'tuile-detail sous-cotisation');
+      liste.hidden = !detailOuvert;
+      for (const [k, n] of DETAIL_COTISATIONS) {
+        cellulesDetail[k] = node('dd', '');
+        liste.append(node('dt', n), cellulesDetail[k]);
+      }
+    }
     // Sous les cartes FR et IV : le montant du barème du poste, s'il y en a un.
     const source = t.saisir ? node('span', '', 'propose') : null;
     if (source) note.prepend(source);
     carte.append(nom, valeur, note);
+    if (liste) carte.append(liste);
     cellules[t.cle] = {tr: carte, montant, delta: node('small', ''), entree, th: nom, source};
     return carte;
   }));
@@ -448,8 +500,9 @@ function construireCible() {
   // Nouveau collaborateur : des cartes. Salarié : le tableau, aligné ligne à ligne sur la situation actuelle.
   if (mode === 'nouveau') return construireTuiles();
   cellules = {};
+  cellulesDetail = {};
   $('tuiles').replaceChildren();
-  $('cible-lignes').replaceChildren(...LIGNES.map(([cle, nom]) => {
+  $('cible-lignes').replaceChildren(...LIGNES.flatMap(([cle, nom]) => {
     const tr = document.createElement('tr'), td = document.createElement('td');
     tr.className = 'ligne-' + cle;
     const entree = cle === 'fr_annuel' || cle === 'iv_annuel' ? caseAnnuelle(cle, nom + ' de la situation cible')
@@ -457,13 +510,17 @@ function construireCible() {
     const delta = node('small', '', 'delta'), montant = node('span', '', 'montant');
     // L'écart (ou « Actuel : ... » pour une case) s'écrit devant le montant, sur la même ligne.
     td.append(delta, entree || montant);
-    const th = node('th', nom);
+    const th = node('th', '');
+    th.append(cle === 'cotisations_mensuelles' ? boutonDetail(nom) : nom);
     // À côté du nom des cases FR et IV : le montant proposé et d'où il vient.
     const source = entree ? node('span', '', 'propose') : null;
     if (source) th.append(' ', source);
     cellules[cle] = {tr, montant, delta, entree, th, source};
     tr.append(th, td);
-    return tr;
+    if (cle !== 'cotisations_mensuelles') return [tr];
+    const detail = lignesDetail(null);
+    cellulesDetail = detail.montants;
+    return [tr, ...detail.lignes];
   }));
 }
 // Les lignes qu'une case FR ou IV modifiée fait bouger. Sert à écrire « Actuel : ... » devant la case.
@@ -607,6 +664,16 @@ async function majCible() {
       if (c.delta) c.delta.textContent = !change ? '' : actuelle[cle] ? `${signe(ecart / actuelle[cle] * 100)} %` : `${signeMad(ecart)} MAD`;
     }
   }
+  // Le détail des cotisations de la cible ; une retenue différente de la situation actuelle passe en jaune.
+  // Sans le simulateur (pas de détail), les boutons du détail disparaissent.
+  const detailCible = cibleSim.cotisations_detail, detailActuel = actuelle && actuelle.cotisations_detail;
+  for (const [k] of DETAIL_COTISATIONS) {
+    const cellule = cellulesDetail[k];
+    if (!cellule) continue;
+    cellule.textContent = detailCible ? madN(detailCible[k]) : '';
+    cellule.closest('tr')?.classList.toggle('changed', !!detailCible && !!detailActuel && detailCible[k] !== detailActuel[k]);
+  }
+  document.querySelectorAll('.detail-bascule').forEach(b => { b.disabled = !detailCible; });
   const barre = barreBrouillon();
   barre.hidden = !brouillon;
   barre.querySelector('.brouillon-texte').textContent = `${lignesTouchees} changement${lignesTouchees > 1 ? 's' : ''} non gardé${lignesTouchees > 1 ? 's' : ''}`;

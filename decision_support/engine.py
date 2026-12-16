@@ -223,12 +223,16 @@ def calcul_simple(reference, fr_mensuel, iv_mensuel, taux=None, parametres=None,
         paie_ = paie.brut_vers_net(parametres, brut, fr, iv, profil)
         net, calcul = paie_["net_mensuel"], "simulateur"
         ir, cotisations, cout = paie_["ir_mensuel"], paie_["total_salarial_mensuel"], paie_["cout_employeur_annuel"]
+        # Le détail des cotisations salariales mensuelles (demande du 16/12/2026), une valeur par retenue de l'Excel
+        # (C16 à C21 : CNSS, mutuelle, assurances, CIMR, retraite complémentaire, fonds de solidarité).
+        detail = {k: round(v) for k, v in paie_["cotisations_salariales"].items()}
     else:
-        net, calcul, ir, cotisations, cout = brut / 12 * NET_SUR_BRUT, "provisoire", None, None, None
+        net, calcul, ir, cotisations, cout, detail = brut / 12 * NET_SUR_BRUT, "provisoire", None, None, None, None
     arrondi = lambda v: None if v is None else round(v)
     return {"brut": round(brut), "fr_mensuel": round(fr), "iv_mensuel": round(iv),
             "fr_annuel": round(fr * 12), "iv_annuel": round(iv * 12),
             "reference": round(reference), "ir_mensuel": arrondi(ir), "cotisations_mensuelles": arrondi(cotisations),
+            "cotisations_detail": detail,
             "net_mensuel": round(net), "net_global": round(net + fr + iv), "cout_employeur": arrondi(cout),
             "calcul": calcul, "taux": taux,
             "bonus": None if bonus is None else round(bonus),
