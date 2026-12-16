@@ -321,6 +321,16 @@ def cle_matricule(value):
     return (texte.lstrip("0") or "0") if texte.isdigit() else texte
 
 
+
+def ordre_niveau(niveau):
+    """La clé de tri d'un niveau : son nombre s'il en est un (« 4 » avant « 10 »), sinon après les nombres, par
+    ordre alphabétique."""
+    texte = str(niveau).strip()
+    try:
+        return (0, float(texte.replace(",", ".")), texte)
+    except ValueError:
+        return (1, 0.0, texte)
+
 class DecisionEngine:
     def __init__(self, employees, bands, market, rules, detection=None, taux=None, bareme=None, proposition=None):
         self.rules = dict(rules)
@@ -493,7 +503,9 @@ class DecisionEngine:
 
     def metadata(self):
         pairs = self.bands.loc[self.bands.Job_Family.ne("") & self.bands.Niveau.ne(""), ["Job_Family", "Niveau"]]
-        jobs = {job: sorted(group.Niveau.unique().tolist()) for job, group in pairs.groupby("Job_Family")}
+        # Les niveaux sont du texte : triés tels quels, « 10 » passerait avant « 4 ». On les range par leur nombre
+        # (4, 5, … 10, 11), et un niveau écrit autrement qu'en chiffres vient après, par ordre alphabétique.
+        jobs = {job: sorted(group.Niveau.unique().tolist(), key=ordre_niveau) for job, group in pairs.groupby("Job_Family")}
         fields = [{**f, "options": list(f["options"])} if f["kind"] == "choice" else f for f in self.fields]
         # Les entités proposées dans le profil (pour les comparables), triées.
         entites = sorted(e for e in self.employees[self.col_entite].unique() if e) if self.col_entite else []
