@@ -605,6 +605,18 @@ def ajouter_grade(employes):
     return employes[colonnes]
 
 
+def ajouter_exo_ir(employes):
+    """L'exoneration d'IR (demande du 16/12/2026), colonne Exo_IR ecrite O ou N comme la case Exo IR du
+    simulateur de paie Excel. Le calcul de paie de l'aide a la decision met alors l'IR a 0.
+    Fictif, sans tirage au sort : O pour un premier emploi suppose (35 ans au plus et moins de 3 ans
+    d'anciennete), N sinon. Dans les vraies donnees, l'exoneration vient de la paie. Placee juste apres Grade."""
+    employes = employes.copy()
+    employes["Exo_IR"] = np.where((employes["Age"] <= 35) & (employes["Anciennete"] < 3), "O", "N")
+    colonnes = [c for c in employes.columns if c != "Exo_IR"]
+    colonnes.insert(colonnes.index("Grade") + 1, "Exo_IR")
+    return employes[colonnes]
+
+
 def calculer_salaires(employes, bands, market, rng):
     """Renvoie le salaire fixe annuel de chaque salarie : entre le Min et le Max de sa grille, sauf
     pour les quelques « outliers positifs » (PART_OUTLIERS_POSITIFS), places au-dessus du Max."""
@@ -877,6 +889,8 @@ def main():
     employes = ajouter_code_poste_et_entite_n3(employes)
     # 3h. Le grade de paie, deduit du niveau et de l'anciennete (voir ajouter_grade).
     employes = ajouter_grade(employes)
+    # 3i. L'exoneration d'IR, deduite de l'age et de l'anciennete (voir ajouter_exo_ir).
+    employes = ajouter_exo_ir(employes)
 
     # ------------------------------------------------------------------
     # EXPORT

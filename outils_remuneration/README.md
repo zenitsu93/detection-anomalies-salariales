@@ -63,6 +63,7 @@ Cinq fichiers Excel, plus le simulateur de paie, à déposer dans `input/` avec 
 | `Job_Title` | intitulé du poste |
 | `Code_Poste` | code du poste, écrit comme dans `bareme_iv_fr.xlsx` |
 | **`Niveau`** | niveau du poste, en nombre |
+| `Exo_IR` | exonération d'IR, `O` ou `N`, comme la case « Exo IR » du simulateur de paie. `O` : l'IR vaut 0 dans le calcul du net de l'aide à la décision. Facultative (vide : non) |
 | **`Fixe_Annuel_MAD`** | salaire annuel de référence (SAR), en MAD (par exemple 221170) : brut + FR et IV annuels ; l'aide à la décision en retire le FR et l'IV pour trouver le brut |
 | `FR_Mensuel` | frais de représentation par mois, en MAD (vide : repris du barème) |
 | `IV_Mensuel` | indemnité variable par mois, en MAD (vide : reprise du barème) |
