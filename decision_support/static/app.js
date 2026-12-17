@@ -653,9 +653,9 @@ async function majCible() {
         lignesTouchees += 1;
         c.delta.replaceChildren(node('s', avant ? mad(avant[cle]) : '', 'avant'));
       } else {
-        // L'écart du brut s'écrit en MAD (demande du 17/12/2026 : l'augmentation se lit en montant) ; celui du net
-        // global reste en pourcentage de l'actuel (en MAD si l'actuel vaut 0).
-        c.delta.textContent = !differe ? '' : cle === 'brut' || !actuelle[cle] ? `${signeMad(ecart)} MAD`
+        // L'écart du net mensuel global s'écrit en MAD (demande du 17/12/2026 : l'augmentation du net se lit en
+        // montant) ; celui du brut reste en pourcentage de l'actuel (en MAD si l'actuel vaut 0).
+        c.delta.textContent = !differe ? '' : cle === 'net_global' || !actuelle[cle] ? `${signeMad(ecart)} MAD`
           : `${signe(ecart / actuelle[cle] * 100)} %`;
       }
       c.th.querySelector('.badge-modifie, .badge-impose')?.remove();
