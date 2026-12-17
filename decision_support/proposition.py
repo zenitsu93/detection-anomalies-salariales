@@ -28,7 +28,14 @@ DEFAUT = {
     "poids": {"poste": [0.40, 0.40, 0.20], "niveau": [0.50, 0.20, 0.30], "sans_pairs": [0.60, 0.00, 0.40]},
     "grille_haut": "Mid",
     "sml_sans_promotion": "garder",
+    "augmentation": {
+        "active": True, "reference": "Mid", "seuils": [-30, -20, -10, 10, 20, 30],
+        "taux_central": 3.0, "differenciation": 1.3, "deceleration": 1.4,
+        "note_centrale": 3, "note_defaut": 3, "plafond": 10.0,
+    },
 }
+# Les noms des colonnes de la matrice d'augmentation, de la plus basse à la plus haute dans la grille.
+COLONNES = ["très décalé −−", "très décalé −", "décalé −", "équité", "décalé +", "très décalé +", "très décalé ++"]
 # Comment écrire le niveau des pairs retenus.
 PERIMETRES = {"poste": "même entité N1 + N2 et même poste", "niveau": "même entité N1 + N2 et même niveau",
               "sans_pairs": "moins de {} pairs : pas d'ancre pairs"}
@@ -42,6 +49,7 @@ def lire_config(root):
     lu = yaml.safe_load(chemin.read_text(encoding="utf-8")).get("proposition", {}) if chemin.exists() else {}
     config = {**DEFAUT, **(lu or {})}
     config["poids"] = {**DEFAUT["poids"], **(config.get("poids") or {})}
+    config["augmentation"] = {**DEFAUT["augmentation"], **(config.get("augmentation") or {})}
     controler(config)
     return config
 
@@ -74,6 +82,16 @@ def controler(config):
         raise ValueError("proposition.yaml : pairs_ordre contient poste et / ou niveau.")
     if int(config["pairs_minimum"]) < 1:
         raise ValueError("proposition.yaml : pairs_minimum vaut au moins 1.")
+    aug = config["augmentation"]
+    if aug["reference"] not in ("Mid", "cible"):
+        raise ValueError("proposition.yaml : augmentation.reference vaut Mid ou cible.")
+    seuils = [float(v) for v in aug["seuils"]]
+    if len(seuils) != 6 or seuils != sorted(seuils) or seuils[2] > 0 or seuils[3] < 0:
+        raise ValueError("proposition.yaml : augmentation.seuils a 6 seuils croissants en %, l'équité entre le 3e et le 4e.")
+    if min(float(aug[c]) for c in ("taux_central", "differenciation", "deceleration", "plafond")) < 0:
+        raise ValueError("proposition.yaml : les taux de augmentation sont positifs.")
+    if aug["note_defaut"] not in (1, 2, 3, 4, 5) or aug["note_centrale"] not in (1, 2, 3, 4, 5):
+        raise ValueError("proposition.yaml : augmentation.note_centrale et note_defaut vont de 1 à 5.")
 
 
 def calculer_alpha(config, competence, performance):
@@ -94,6 +112,22 @@ def calculer_alpha(config, competence, performance):
         valeur = (wc * sc + wp * sp) / (wc + wp) if wc + wp else float(config["alpha_defaut"])
         detail = f"barème : {wc:g} × {sc:g} + {wp:g} × {sp:g}"
     return {**base, "valeur": round(valeur, 3), "defaut": False, "detail": detail}
+
+
+def taux_matrice(config, note, positionnement):
+    """La matrice d'augmentation (demande du 17/12/2026) : le taux de l'année, en %, à partir de la note de
+    compétence N-1 (1 à 5) et du positionnement dans la grille (en %, salaire / référence − 1).
+    taux = taux central × différenciation^(note − note centrale) × décélération^(−k), où k est l'écart de colonne à
+    l'équité (−3 tout en bas, +3 tout en haut). Avec 3 %, 1,3 et 1,4, on retrouve la matrice du N+1 :
+    conforme 8 / 6 / 4 / 3 / 2 / 2 / 1 %, sup 4 % et exception 5 % en équité."""
+    aug = config["augmentation"]
+    defaut = note not in (1, 2, 3, 4, 5)
+    note = aug["note_defaut"] if defaut else note
+    colonne = sum(positionnement >= float(s) for s in aug["seuils"][3:]) - sum(positionnement < float(s) for s in aug["seuils"][:3])
+    taux = float(aug["taux_central"]) * float(aug["differenciation"]) ** (note - aug["note_centrale"]) \
+        * float(aug["deceleration"]) ** (-colonne)
+    return {"note": note, "note_defaut": defaut, "positionnement": round(positionnement, 1), "k": colonne,
+            "colonne": COLONNES[colonne + 3], "taux": round(taux, 2)}
 
 
 def calculer(config, alpha, band, pairs, actuel=None, predit=None, effet=None, promotion=True, y_cible=None, y_actuel=None):
@@ -139,6 +173,28 @@ def calculer(config, alpha, band, pairs, actuel=None, predit=None, effet=None, p
     hors_grille = actuel is not None and actuel > band["Max"]
     if hors_grille:
         bornage = "salaire actuel au-dessus du Max : hors grille, salaire actuel gardé"
+    # La matrice d'augmentation (demande du 17/12/2026) : sans promotion, le calcul ci-dessus devient la cible (où le
+    # salarié devrait être), et l'augmentation de l'année est le taux de la matrice, plafonné, sans dépasser le Max.
+    # Avec une promotion, le calcul actuel reste le salaire proposé (pour l'instant).
+    cible, matrice = final, None
+    aug = config["augmentation"]
+    if actuel and aug["active"] and not promotion:
+        reference = band["Mid"] if aug["reference"] == "Mid" else cible
+        matrice = taux_matrice(config, alpha.get("competence"), (actuel / reference - 1) * 100)
+        matrice.update({"reference": aug["reference"], "valeur_reference": round(reference),
+                        "taux_central": float(aug["taux_central"]), "differenciation": float(aug["differenciation"]),
+                        "deceleration": float(aug["deceleration"]), "note_centrale": aug["note_centrale"],
+                        "plafond": float(aug["plafond"])})
+        taux = min(matrice["taux"], float(aug["plafond"]))
+        matrice["taux_retenu"] = round(taux, 2)
+        final, bornage = actuel * (1 + taux / 100), None
+        if taux < matrice["taux"]:
+            bornage = f"taux plafonné à {float(aug['plafond']):g} %"
+        if hors_grille:
+            final, bornage = actuel, "salaire actuel au-dessus du Max : hors grille, pas d'augmentation"
+        elif final > band["Max"]:
+            final, bornage = band["Max"], "plafonnée au Max de la grille"
+        matrice["sans_plafond"] = round(actuel * (1 + matrice["taux"] / 100))
     return {
         "available": True, "alpha": alpha,
         "ancres": [
@@ -154,7 +210,9 @@ def calculer(config, alpha, band, pairs, actuel=None, predit=None, effet=None, p
         "pairs": {"niveau": niveau, "count": pairs.get("count", 0),
                   "scope": pairs.get("scope") or PERIMETRES[niveau].format(config["pairs_minimum"])},
         "grille_haut": config["grille_haut"], "sml_retire": sml_retire, "promotion": promotion,
-        "max": band["Max"], "proposition": round(proposition), "final": round(final), "bornage": bornage, "hors_grille": hors_grille,
+        "max": band["Max"], "proposition": round(proposition), "final": round(final),
+        "cible": round(cible), "matrice": matrice,
+        "reste": None if matrice is None else round(max(0.0, cible - final)), "bornage": bornage, "hors_grille": hors_grille,
         "actuel": None if actuel is None else round(actuel),
         "augmentation": None if actuel is None else round(final - actuel),
         "augmentation_pct": None if not actuel else round((final - actuel) / actuel * 100, 1),

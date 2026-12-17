@@ -783,13 +783,37 @@ function renderProposition(p) {
     ? ' = max(Salaire actuel ; min(Max de la grille ; S_Proposition))'
       + ` = max(${mad(p.actuel)} ; min(${mad(p.max)} ; ${mad(p.proposition)}))`
     : ` = min(Max de la grille ; S_Proposition) = min(${mad(p.max)} ; ${mad(p.proposition)})`);
-  l4.append(gauche, node('span', '= ' + mad(p.final)));
+  const m = p.matrice;
+  // Avec la matrice d'augmentation (demande du 17/12/2026), ce calcul donne la cible ; le salaire proposé vient de
+  // la matrice (section suivante).
+  if (m) gauche.firstChild.replaceWith(sous('S', 'Cible'));
+  l4.append(gauche, node('span', '= ' + mad(m ? p.cible : p.final)));
   calc.append(l1, l2, l3, l4);
-  if (p.bornage) calc.append(node('p', `Bornage : ${p.bornage}.`, 'recu-bornage' + (p.hors_grille ? ' hors-grille' : '')));
+  const sections = [];
+  if (m) {
+    const mat = node('div', '', 'recu-calc');
+    const ref = m.reference === 'Mid' ? 'Mid de la grille' : 'S_Cible';
+    // Chaque ligne : la formule à gauche, le résultat à droite (comme les lignes du calcul de la cible).
+    const ligne = (gauche, droite) => { const l = node('p', '', 'recu-gris'); l.append(node('span', gauche), node('b', droite)); return l; };
+    const note = ligne('Note de compétence N-1' + (m.note_defaut ? ' (inconnue : note par défaut)' : ''), String(m.note));
+    const pos = ligne(`Positionnement = Salaire actuel / ${ref} − 1 = ${mad(p.actuel)} / ${mad(m.valeur_reference)} − 1 = ${signe(m.positionnement)} %`,
+      `colonne « ${m.colonne} »`);
+    const taux = ligne(`Taux = ${virgule(m.taux_central, 2)} % × ${virgule(m.differenciation, 2)}^(${m.note} − ${m.note_centrale}) × ${virgule(m.deceleration, 2)}^(${-m.k})`
+      + (m.taux_retenu < m.taux ? ` = ${virgule(m.taux, 2)} %, plafonné` : ''), `${virgule(m.taux_retenu, 2)} %`);
+    const fin = node('p', '', 'recu-total');
+    const g = node('span', '');
+    g.append(sous('S', 'Final'), ` = min(Max de la grille ; Salaire actuel × (1 + taux)) = min(${mad(p.max)} ; ${mad(p.actuel)} × ${virgule(1 + m.taux_retenu / 100, 4)})`);
+    fin.append(g, node('span', '= ' + mad(p.final)));
+    mat.append(note, pos, taux, fin);
+    if (p.reste) mat.append(node('p', `Reste à rattraper pour atteindre la cible : ${mad(p.reste)}.`, 'recu-gris'));
+    sections.push(node('p', "Matrice d'augmentation", 'recu-sec'), mat);
+  }
+  const bornage = p.bornage ? node('p', `Bornage : ${p.bornage}.`, 'recu-bornage' + (p.hors_grille ? ' hors-grille' : '')) : null;
+  if (bornage) (m ? sections[1] : calc).append(bornage);
   // Le salaire proposé s'écrit en grand dans la situation cible (option 2 du 04/12/2026), pas ici. Sur la ligne
   // du calcul replié, seulement le résultat.
   $('recu-resume').replaceChildren(sous('S', 'Final'), ` = ${mad(p.final)}`);
-  corps.replaceChildren(node('p', 'Ancrages', 'recu-sec'), ...lignes, node('p', 'Calcul', 'recu-sec'), calc);
+  corps.replaceChildren(node('p', 'Ancrages', 'recu-sec'), ...lignes, node('p', m ? 'Calcul de la cible' : 'Calcul', 'recu-sec'), calc, ...sections);
 }
 // Le calcul se replie (demande du 10/12/2026) : déplié, il ne tient pas sur un écran 1366 × 768 avec les deux
 // situations et la figure. Replié, une ligne avec S_Final ; déplié, le détail prend la place de la figure.
@@ -808,6 +832,7 @@ let propose = null;
 const finalDe = p => p && p.available ? p.final : null;
 // La phrase sous le salaire proposé : l'écart avec le salaire actuel, et le bornage s'il a joué.
 const noteProposee = p => [p.augmentation != null ? `${signeMad(p.augmentation)} MAD (${signe(p.augmentation_pct)} %) par rapport au salaire actuel.` : '',
+  p.matrice ? `Matrice : ${virgule(p.matrice.taux_retenu, 2)} % (note ${p.matrice.note}, ${p.matrice.colonne}).` : '',
   p.bornage ? `Bornage : ${p.bornage}.` : ''].filter(Boolean).join(' ');
 
 // ---------- Le résultat ----------

@@ -64,3 +64,23 @@ proposition:
   # lui. garder : c'est voulu, on garde son poids. retirer : son poids est réparti entre les pairs et la
   # grille, au prorata de leurs poids.
   sml_sans_promotion: garder
+
+  # La matrice d'augmentation (demande du 17/12/2026, matrice du N+1). Sans promotion, le calcul ci-dessus donne la
+  # cible (où le salarié devrait être) et l'augmentation de l'année vient de cette matrice :
+  #   taux = taux_central × differenciation^(note − note_centrale) × deceleration^(−k)
+  # - note : la compétence N-1 arrondie (1 à 5), note_defaut si elle manque ;
+  # - k : la colonne du positionnement (salaire actuel / référence − 1, en %), de −3 (très décalé −−, sous le 1er
+  #   seuil) à +3 (très décalé ++, au-dessus du dernier), 0 en équité (entre le 3e et le 4e seuil).
+  # Avec 3 %, 1,3 et 1,4 : conforme 8 / 6 / 4 / 3 / 2 / 2 / 1 %, sup 4 % et exception 5 % en équité.
+  # Nouveau salaire = salaire actuel × (1 + taux), taux plafonné à plafond (%), jamais au-dessus du Max de la grille.
+  # Avec une promotion, le calcul ci-dessus reste le salaire proposé. active: false revient à l'ancien calcul.
+  augmentation:
+    active: true
+    reference: Mid            # Mid (le Mid de la grille) ou cible (la cible calculée ci-dessus)
+    seuils: [-30, -20, -10, 10, 20, 30]
+    taux_central: 3           # %, note centrale en équité
+    differenciation: 1.3      # par note au-dessus (ou en dessous) de la note centrale
+    deceleration: 1.4         # par colonne vers le haut de la grille
+    note_centrale: 3
+    note_defaut: 3
+    plafond: 10               # %
