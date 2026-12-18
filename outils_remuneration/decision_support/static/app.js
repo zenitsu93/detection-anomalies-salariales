@@ -734,7 +734,7 @@ const sous = (lettre, indice) => { const s = document.createElement('span'); s.a
 // positionnement dans la grille) et Pairs (matrice compétence × rang parmi les pairs), chacun avec sa formule écrite
 // avec les vrais chiffres ; les trois ancrages à venir restent « En cours » ; puis le taux global pondéré et
 // S_Final = min(Max ; Fixe × (1 + taux global)). Exemple (Mat00015, profil modifié) : note 4, −12,2 % du Mid,
-// 37e percentile -> 0 %, 5,46 %, 3,90 %.
+// payé plus que 37 % de ses pairs -> 0 %, 5,46 %, 3,90 %.
 const pc = v => `${new Intl.NumberFormat('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(v)} %`;
 const puiss = (base, exp) => { const s = document.createElement('span'); s.append(virgule(base, 2), node('sup', String(exp))); return s; };
 function renderTaux(p) {
@@ -753,8 +753,10 @@ function renderTaux(p) {
     lignes.push(ligneRecu('Taux Positionnement', formule(node('span', 'En cours', 'en-cours'), ' pas pris en compte'), '—', 'recu-off'));
   else lignes.push(ligneRecu('Taux Positionnement', formule('compétence × positionnement : Fixe / Mid − 1 = ', [`${mad(p.actuel)} / ${mad(g.mid)} − 1 = ${signe(g.positionnement)} %`],
     `, colonne « ${g.colonne} »`, ...matrice(g, t.deceleration)), pc(g.taux)));
-  lignes.push(pr ? ligneRecu('Taux Pairs', formule('compétence × rang parmi les pairs = ', [`${pr.rang}e percentile`],
-      ` (P25 = ${mad(pr.p25)} · P75 = ${mad(pr.p75)}), colonne « ${pr.colonne} »`, ...matrice(pr, t.deceleration_pairs)), pc(pr.taux))
+  // En mots courants depuis le 18/12/2026 : la part des pairs payés moins que lui, plutôt que « 37e percentile », et le
+  // milieu des pairs (de leur P25 à leur P75) plutôt que « P25 = … · P75 = … ».
+  lignes.push(pr ? ligneRecu('Taux Pairs', formule('compétence × payé plus que ', [`${pr.rang} %`],
+      ` des pairs (milieu : ${mad(pr.p25)} à ${mad(pr.p75)}), colonne « ${pr.colonne} »`, ...matrice(pr, t.deceleration_pairs)), pc(pr.taux))
     : ligneRecu('Taux Pairs', formule(p.ancres[1].detail), '—', 'recu-off'));
   // La grille hors du calcul se range avec les lignes « En cours », après les pairs.
   if (!t.composantes.includes('grille')) [lignes[1], lignes[2]] = [lignes[2], lignes[1]];
