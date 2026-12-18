@@ -711,8 +711,11 @@ class DecisionEngine:
         debut = f"même {' + '.join(entites)} et " if entites else ""
         for niveau_pairs, groupe in groupes:
             if len(groupe) >= minimum:
-                q25, q75 = groupe.Fixe_Annuel_MAD.quantile([.25, .75]).tolist()
+                q10, q25, q75, q90 = groupe.Fixe_Annuel_MAD.quantile([.1, .25, .75, .9]).tolist()
+                # Les salaires des pairs servent au rang du salarié parmi eux (matrice pairs, 18/12/2026) ; ils ne
+                # sortent pas du moteur.
                 return {"niveau": niveau_pairs, "count": len(groupe), "p25": mad(q25), "p75": mad(q75),
+                        "p10": mad(q10), "p90": mad(q90), "salaires": [mad(v) for v in groupe.Fixe_Annuel_MAD],
                         "scope": f"{debut}même {niveau_pairs}" + (f" ({' · '.join(valeurs)})" if valeurs else "")}
         return {**vide, "count": max((len(g) for _, g in groupes), default=0),
                 "scope": prop.PERIMETRES["sans_pairs"].format(minimum)}

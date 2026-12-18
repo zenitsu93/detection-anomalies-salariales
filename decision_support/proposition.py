@@ -29,13 +29,15 @@ DEFAUT = {
     "grille_haut": "Mid",
     "sml_sans_promotion": "garder",
     "augmentation": {
-        "active": True, "reference": "Mid", "seuils": [-30, -20, -10, 10, 20, 30],
-        "taux_central": 3.0, "differenciation": 1.3, "deceleration": 1.4,
-        "note_centrale": 3, "note_defaut": 3, "plafond": 10.0,
+        "active": True, "seuils": [-30, -20, -10, 10, 20, 30], "seuils_pairs": [10, 25, 75, 90],
+        "taux_central": 3.0, "differenciation": 1.3, "deceleration": 1.4, "deceleration_pairs": 1.4,
+        "note_centrale": 3, "note_defaut": 3, "plafond": 10.0, "plafond_promotion": 30.0,
     },
 }
 # Les noms des colonnes de la matrice d'augmentation, de la plus basse à la plus haute dans la grille.
 COLONNES = ["très décalé −−", "très décalé −", "décalé −", "équité", "décalé +", "très décalé +", "très décalé ++"]
+# Les colonnes de la matrice des pairs (le rang du salarié parmi ses pairs, en percentile), de la plus basse à la plus haute.
+COLONNES_PAIRS = ["sous P10", "P10 à P25", "équité (P25 à P75)", "P75 à P90", "au-dessus de P90"]
 # Comment écrire le niveau des pairs retenus.
 PERIMETRES = {"poste": "même entité N1 + N2 et même poste", "niveau": "même entité N1 + N2 et même niveau",
               "sans_pairs": "moins de {} pairs : pas d'ancre pairs"}
@@ -83,12 +85,14 @@ def controler(config):
     if int(config["pairs_minimum"]) < 1:
         raise ValueError("proposition.yaml : pairs_minimum vaut au moins 1.")
     aug = config["augmentation"]
-    if aug["reference"] not in ("Mid", "cible"):
-        raise ValueError("proposition.yaml : augmentation.reference vaut Mid ou cible.")
     seuils = [float(v) for v in aug["seuils"]]
     if len(seuils) != 6 or seuils != sorted(seuils) or seuils[2] > 0 or seuils[3] < 0:
         raise ValueError("proposition.yaml : augmentation.seuils a 6 seuils croissants en %, l'équité entre le 3e et le 4e.")
-    if min(float(aug[c]) for c in ("taux_central", "differenciation", "deceleration", "plafond")) < 0:
+    seuils = [float(v) for v in aug["seuils_pairs"]]
+    if len(seuils) != 4 or seuils != sorted(seuils) or seuils[0] < 0 or seuils[-1] > 100:
+        raise ValueError("proposition.yaml : augmentation.seuils_pairs a 4 percentiles croissants de 0 à 100.")
+    if min(float(aug[c]) for c in ("taux_central", "differenciation", "deceleration", "deceleration_pairs",
+                                    "plafond", "plafond_promotion")) < 0:
         raise ValueError("proposition.yaml : les taux de augmentation sont positifs.")
     if aug["note_defaut"] not in (1, 2, 3, 4, 5) or aug["note_centrale"] not in (1, 2, 3, 4, 5):
         raise ValueError("proposition.yaml : augmentation.note_centrale et note_defaut vont de 1 à 5.")
@@ -114,20 +118,40 @@ def calculer_alpha(config, competence, performance):
     return {**base, "valeur": round(valeur, 3), "defaut": False, "detail": detail}
 
 
+def _note(config, note):
+    aug = config["augmentation"]
+    return (aug["note_defaut"], True) if note not in (1, 2, 3, 4, 5) else (note, False)
+
+
+def _taux(config, note, k, deceleration):
+    aug = config["augmentation"]
+    return float(aug["taux_central"]) * float(aug["differenciation"]) ** (note - aug["note_centrale"]) \
+        * float(deceleration) ** (-k)
+
+
 def taux_matrice(config, note, positionnement):
-    """La matrice d'augmentation (demande du 17/12/2026) : le taux de l'année, en %, à partir de la note de
-    compétence N-1 (1 à 5) et du positionnement dans la grille (en %, salaire / référence − 1).
+    """La matrice grille (demande du 17/12/2026, matrice du N+1) : le taux de l'année, en %, à partir de la note de
+    compétence N-1 (1 à 5) et du positionnement dans la grille (en %, salaire / Mid − 1).
     taux = taux central × différenciation^(note − note centrale) × décélération^(−k), où k est l'écart de colonne à
     l'équité (−3 tout en bas, +3 tout en haut). Avec 3 %, 1,3 et 1,4, on retrouve la matrice du N+1 :
     conforme 8 / 6 / 4 / 3 / 2 / 2 / 1 %, sup 4 % et exception 5 % en équité."""
     aug = config["augmentation"]
-    defaut = note not in (1, 2, 3, 4, 5)
-    note = aug["note_defaut"] if defaut else note
-    colonne = sum(positionnement >= float(s) for s in aug["seuils"][3:]) - sum(positionnement < float(s) for s in aug["seuils"][:3])
-    taux = float(aug["taux_central"]) * float(aug["differenciation"]) ** (note - aug["note_centrale"]) \
-        * float(aug["deceleration"]) ** (-colonne)
-    return {"note": note, "note_defaut": defaut, "positionnement": round(positionnement, 1), "k": colonne,
-            "colonne": COLONNES[colonne + 3], "taux": round(taux, 2)}
+    note, defaut = _note(config, note)
+    k = sum(positionnement >= float(s) for s in aug["seuils"][3:]) - sum(positionnement < float(s) for s in aug["seuils"][:3])
+    return {"note": note, "note_defaut": defaut, "positionnement": round(positionnement, 1), "k": k,
+            "colonne": COLONNES[k + 3], "taux": round(_taux(config, note, k, aug["deceleration"]), 2)}
+
+
+def taux_pairs(config, note, rang):
+    """La matrice pairs (demande du 18/12/2026) : la même formule, avec pour colonne le rang du salarié parmi ses
+    pairs (le percentile, la part des pairs payés moins que lui) : sous P10, P10 à P25, P25 à P75 (équité), P75 à P90,
+    au-dessus de P90 (k de −2 à +2)."""
+    aug = config["augmentation"]
+    note, defaut = _note(config, note)
+    s10, s25, s75, s90 = (float(v) for v in aug["seuils_pairs"])
+    k = (rang > s75) + (rang > s90) - (rang < s25) - (rang < s10)
+    return {"note": note, "note_defaut": defaut, "rang": round(rang), "k": k, "colonne": COLONNES_PAIRS[k + 2],
+            "taux": round(_taux(config, note, k, aug["deceleration_pairs"]), 2)}
 
 
 def calculer(config, alpha, band, pairs, actuel=None, predit=None, effet=None, promotion=True, y_cible=None, y_actuel=None):
@@ -173,28 +197,40 @@ def calculer(config, alpha, band, pairs, actuel=None, predit=None, effet=None, p
     hors_grille = actuel is not None and actuel > band["Max"]
     if hors_grille:
         bornage = "salaire actuel au-dessus du Max : hors grille, salaire actuel gardé"
-    # La matrice d'augmentation (demande du 17/12/2026) : sans promotion, le calcul ci-dessus devient la cible (où le
-    # salarié devrait être), et l'augmentation de l'année est le taux de la matrice, plafonné, sans dépasser le Max.
-    # Avec une promotion, le calcul actuel reste le salaire proposé (pour l'instant).
-    cible, matrice = final, None
+    # La proposition par taux (demande du 18/12/2026) : trois taux, ML, Grille et Pairs, pondérés par les poids des
+    # ancres ; le salaire proposé est le fixe × (1 + taux global), jamais au-dessus du Max de la grille. Seulement pour
+    # un salarié (il faut un fixe) ; un nouveau collaborateur garde le calcul en montants ci-dessus.
+    taux = None
     aug = config["augmentation"]
-    if actuel and aug["active"] and not promotion:
-        reference = band["Mid"] if aug["reference"] == "Mid" else cible
-        matrice = taux_matrice(config, alpha.get("competence"), (actuel / reference - 1) * 100)
-        matrice.update({"reference": aug["reference"], "valeur_reference": round(reference),
-                        "taux_central": float(aug["taux_central"]), "differenciation": float(aug["differenciation"]),
-                        "deceleration": float(aug["deceleration"]), "note_centrale": aug["note_centrale"],
-                        "plafond": float(aug["plafond"])})
-        taux = min(matrice["taux"], float(aug["plafond"]))
-        matrice["taux_retenu"] = round(taux, 2)
-        final, bornage = actuel * (1 + taux / 100), None
-        if taux < matrice["taux"]:
-            bornage = f"taux plafonné à {float(aug['plafond']):g} %"
+    if actuel and aug["active"]:
+        note = alpha.get("competence")
+        t_ml = max(0.0, effet or 0.0) / actuel * 100
+        grille = taux_matrice(config, note, (actuel / band["Mid"] - 1) * 100)
+        grille["mid"] = band["Mid"]
+        p = None
+        if niveau != "sans_pairs" and pairs.get("salaires"):
+            rang = sum(v < actuel for v in pairs["salaires"]) / len(pairs["salaires"]) * 100
+            p = taux_pairs(config, note, rang)
+            p.update({"p10": pairs.get("p10"), "p25": pairs.get("p25"), "p75": pairs.get("p75"), "p90": pairs.get("p90")})
+        if p is None:
+            w_pairs_t = 0.0
+        else:
+            w_pairs_t = w_pairs
+        total = w_ml + w_pairs_t + w_grille
+        poids = [w_ml / total, w_pairs_t / total, w_grille / total] if total else [0.0, 0.0, 1.0]
+        brut = poids[0] * t_ml + poids[1] * (p["taux"] if p else 0.0) + poids[2] * grille["taux"]
+        plafond = float(aug["plafond_promotion"] if promotion else aug["plafond"])
+        g = min(brut, plafond)
+        final, bornage = actuel * (1 + g / 100), (f"taux plafonné à {plafond:g} %" if g < brut else None)
         if hors_grille:
             final, bornage = actuel, "salaire actuel au-dessus du Max : hors grille, pas d'augmentation"
         elif final > band["Max"]:
             final, bornage = band["Max"], "plafonnée au Max de la grille"
-        matrice["sans_plafond"] = round(actuel * (1 + matrice["taux"] / 100))
+        taux = {"ml": round(t_ml, 2), "grille": grille, "pairs": p, "poids": poids, "global_brut": round(brut, 2),
+                "global": round(g, 2), "plafond": plafond, "taux_central": float(aug["taux_central"]),
+                "differenciation": float(aug["differenciation"]), "deceleration": float(aug["deceleration"]),
+                "deceleration_pairs": float(aug["deceleration_pairs"]), "note_centrale": aug["note_centrale"],
+                "effet": round(max(0.0, effet or 0.0))}
     return {
         "available": True, "alpha": alpha,
         "ancres": [
@@ -211,8 +247,7 @@ def calculer(config, alpha, band, pairs, actuel=None, predit=None, effet=None, p
                   "scope": pairs.get("scope") or PERIMETRES[niveau].format(config["pairs_minimum"])},
         "grille_haut": config["grille_haut"], "sml_retire": sml_retire, "promotion": promotion,
         "max": band["Max"], "proposition": round(proposition), "final": round(final),
-        "cible": round(cible), "matrice": matrice,
-        "reste": None if matrice is None else round(max(0.0, cible - final)), "bornage": bornage, "hors_grille": hors_grille,
+        "taux": taux, "bornage": bornage, "hors_grille": hors_grille,
         "actuel": None if actuel is None else round(actuel),
         "augmentation": None if actuel is None else round(final - actuel),
         "augmentation_pct": None if not actuel else round((final - actuel) / actuel * 100, 1),
