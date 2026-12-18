@@ -37,8 +37,10 @@ DEFAUT = {
 }
 # Les noms des colonnes de la matrice d'augmentation, de la plus basse à la plus haute dans la grille.
 COLONNES = ["très décalé −−", "très décalé −", "décalé −", "équité", "décalé +", "très décalé +", "très décalé ++"]
-# Les colonnes de la matrice des pairs (le rang du salarié parmi ses pairs, en percentile), de la plus basse à la plus haute.
-COLONNES_PAIRS = ["sous P10", "P10 à P25", "équité (P25 à P75)", "P75 à P90", "au-dessus de P90"]
+# Les colonnes de la matrice des pairs : la position du salaire parmi les pairs de la situation cible, de la plus basse à
+# la plus haute (sous le P10, du P10 au P25, du P25 au P75, du P75 au P90, au-dessus du P90). Écrites en mots courants
+# depuis le 18/12/2026 : « sous P10 » laissait croire qu'on parlait des salariés les moins payés, pas de sa position.
+COLONNES_PAIRS = ["tout en bas", "en bas", "au milieu", "en haut", "tout en haut"]
 # Comment écrire le niveau des pairs retenus.
 PERIMETRES = {"poste": "même entité N1 + N2 et même poste", "niveau": "même entité N1 + N2 et même niveau",
               "sans_pairs": "moins de {} pairs : pas d'ancre pairs"}
