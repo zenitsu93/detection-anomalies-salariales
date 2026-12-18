@@ -742,7 +742,7 @@ function renderTaux(p) {
   const corps = $('recu-corps');
   $('recu-pairs').textContent = `Pairs retenus : ${p.pairs.scope}, ${p.pairs.count} personne${p.pairs.count > 1 ? 's' : ''}`
     + ` · Note de compétence N-1 : ${g.note}${g.note_defaut ? ' (inconnue : note par défaut)' : ''}`;
-  const matrice = (m, dec) => [` → ${virgule(t.taux_central, 2)} % × `, puiss(t.differenciation, `(${m.note}−${t.note_centrale})`), ' × ', puiss(dec, -m.k)];
+  const matrice = (m, dec, central = t.taux_central) => [` → ${virgule(central, 2)} % × `, puiss(t.differenciation, `(${m.note}−${t.note_centrale})`), ' × ', puiss(dec, -m.k)];
   const lignes = [];
   const ml = p.ancres[0];
   lignes.push(ligneRecu('Taux ML', ml.y_cible != null && ml.y_actuel != null
@@ -756,7 +756,7 @@ function renderTaux(p) {
   // En mots courants depuis le 18/12/2026 : la part des pairs payés moins que lui, plutôt que « 37e percentile », et le
   // milieu des pairs (de leur P25 à leur P75) plutôt que « P25 = … · P75 = … ».
   lignes.push(pr ? ligneRecu('Taux Pairs', formule('compétence × payé plus que ', [`${pr.rang} %`],
-      ` des pairs (milieu : ${mad(pr.p25)} à ${mad(pr.p75)}), colonne « ${pr.colonne} »`, ...matrice(pr, t.deceleration_pairs)), pc(pr.taux))
+      ` des pairs (milieu : ${mad(pr.p25)} à ${mad(pr.p75)}), colonne « ${pr.colonne} »`, ...matrice(pr, t.deceleration_pairs, t.taux_central_pairs)), pc(pr.taux))
     : ligneRecu('Taux Pairs', formule(p.ancres[1].detail), '—', 'recu-off'));
   // La grille hors du calcul se range avec les lignes « En cours », après les pairs.
   if (!t.composantes.includes('grille')) [lignes[1], lignes[2]] = [lignes[2], lignes[1]];

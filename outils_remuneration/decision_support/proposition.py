@@ -30,7 +30,7 @@ DEFAUT = {
     "sml_sans_promotion": "garder",
     "augmentation": {
         "active": True, "seuils": [-30, -20, -10, 10, 20, 30], "seuils_pairs": [10, 25, 75, 90],
-        "taux_central": 3.0, "differenciation": 1.3, "deceleration": 1.4, "deceleration_pairs": 1.4,
+        "taux_central": 3.0, "taux_central_pairs": 0.6, "differenciation": 1.3, "deceleration": 1.4, "deceleration_pairs": 1.4,
         "note_centrale": 3, "note_defaut": 3, "plafond": 10.0, "plafond_promotion": 30.0,
         "composantes": ["ml", "pairs", "grille"],
     },
@@ -94,7 +94,7 @@ def controler(config):
     seuils = [float(v) for v in aug["seuils_pairs"]]
     if len(seuils) != 4 or seuils != sorted(seuils) or seuils[0] < 0 or seuils[-1] > 100:
         raise ValueError("proposition.yaml : augmentation.seuils_pairs a 4 percentiles croissants de 0 à 100.")
-    if min(float(aug[c]) for c in ("taux_central", "differenciation", "deceleration", "deceleration_pairs",
+    if min(float(aug[c]) for c in ("taux_central", "taux_central_pairs", "differenciation", "deceleration", "deceleration_pairs",
                                     "plafond", "plafond_promotion")) < 0:
         raise ValueError("proposition.yaml : les taux de augmentation sont positifs.")
     if aug["note_defaut"] not in (1, 2, 3, 4, 5) or aug["note_centrale"] not in (1, 2, 3, 4, 5):
@@ -128,9 +128,11 @@ def _note(config, note):
     return (aug["note_defaut"], True) if note not in (1, 2, 3, 4, 5) else (note, False)
 
 
-def _taux(config, note, k, deceleration):
+def _taux(config, note, k, deceleration, central="taux_central"):
+    """central : le nom du taux de base, taux_central (matrice grille) ou taux_central_pairs (matrice pairs, à part
+    depuis le 18/12/2026)."""
     aug = config["augmentation"]
-    return float(aug["taux_central"]) * float(aug["differenciation"]) ** (note - aug["note_centrale"]) \
+    return float(aug[central]) * float(aug["differenciation"]) ** (note - aug["note_centrale"]) \
         * float(deceleration) ** (-k)
 
 
@@ -156,7 +158,7 @@ def taux_pairs(config, note, rang):
     s10, s25, s75, s90 = (float(v) for v in aug["seuils_pairs"])
     k = (rang > s75) + (rang > s90) - (rang < s25) - (rang < s10)
     return {"note": note, "note_defaut": defaut, "rang": round(rang), "k": k, "colonne": COLONNES_PAIRS[k + 2],
-            "taux": round(_taux(config, note, k, aug["deceleration_pairs"]), 2)}
+            "taux": round(_taux(config, note, k, aug["deceleration_pairs"], "taux_central_pairs"), 2)}
 
 
 def calculer(config, alpha, band, pairs, actuel=None, predit=None, effet=None, promotion=True, y_cible=None, y_actuel=None):
@@ -237,6 +239,7 @@ def calculer(config, alpha, band, pairs, actuel=None, predit=None, effet=None, p
             final, bornage = band["Max"], "plafonnée au Max de la grille"
         taux = {"ml": round(t_ml, 2), "grille": grille, "pairs": p, "poids": poids, "global_brut": round(brut, 2),
                 "global": round(g, 2), "plafond": plafond, "taux_central": float(aug["taux_central"]),
+                "taux_central_pairs": float(aug["taux_central_pairs"]),
                 "differenciation": float(aug["differenciation"]), "deceleration": float(aug["deceleration"]),
                 "deceleration_pairs": float(aug["deceleration_pairs"]), "note_centrale": aug["note_centrale"],
                 "effet": round(max(0.0, effet or 0.0)), "composantes": list(comp)}

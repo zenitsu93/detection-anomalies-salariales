@@ -84,7 +84,8 @@ proposition:
     active: true
     seuils: [-30, -20, -10, 10, 20, 30]   # % d'écart au Mid : 7 colonnes, équité entre -10 et +10
     seuils_pairs: [10, 25, 75, 90]        # percentiles parmi les pairs : 5 colonnes, équité entre P25 et P75
-    taux_central: 3           # %, note centrale en équité
+    taux_central: 3           # %, note centrale en équité (matrice grille)
+    taux_central_pairs: 0.6   # %, la même chose pour la matrice pairs (18/12/2026 : plus bas, les pairs pèsent moins)
     differenciation: 1.3      # par note au-dessus (ou en dessous) de la note centrale
     deceleration: 1.4         # matrice grille : par colonne vers le haut
     deceleration_pairs: 1.4   # matrice pairs : par colonne vers le haut
