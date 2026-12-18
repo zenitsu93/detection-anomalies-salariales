@@ -749,14 +749,18 @@ function renderTaux(p) {
     ? formule('max(0, Ŷ', node('sub', 'cible'), ' − Ŷ', node('sub', 'actuel'), ') / Fixe = ',
         [`max(0, ${mad(ml.y_cible)} − ${mad(ml.y_actuel)}) / ${mad(p.actuel)}`])
     : formule('max(0, Ŷ', node('sub', 'cible'), ' − Ŷ', node('sub', 'actuel'), ') / Fixe = ', [`${mad(t.effet)} / ${mad(p.actuel)}`]), pc(t.ml)));
-  lignes.push(ligneRecu('Taux Grille', formule('Fixe / Mid − 1 = ', [`${mad(p.actuel)} / ${mad(g.mid)} − 1 = ${signe(g.positionnement)} %`],
+  if (!t.composantes.includes('grille'))
+    lignes.push(ligneRecu('Taux Positionnement', formule(node('span', 'En cours', 'en-cours'), ' pas pris en compte'), '—', 'recu-off'));
+  else lignes.push(ligneRecu('Taux Positionnement', formule('compétence × positionnement : Fixe / Mid − 1 = ', [`${mad(p.actuel)} / ${mad(g.mid)} − 1 = ${signe(g.positionnement)} %`],
     `, colonne « ${g.colonne} »`, ...matrice(g, t.deceleration)), pc(g.taux)));
-  lignes.push(pr ? ligneRecu('Taux Pairs', formule('rang parmi les pairs = ', [`${pr.rang}e percentile`],
+  lignes.push(pr ? ligneRecu('Taux Pairs', formule('compétence × rang parmi les pairs = ', [`${pr.rang}e percentile`],
       ` (P25 = ${mad(pr.p25)} · P75 = ${mad(pr.p75)}), colonne « ${pr.colonne} »`, ...matrice(pr, t.deceleration_pairs)), pc(pr.taux))
     : ligneRecu('Taux Pairs', formule(p.ancres[1].detail), '—', 'recu-off'));
+  // La grille hors du calcul se range avec les lignes « En cours », après les pairs.
+  if (!t.composantes.includes('grille')) [lignes[1], lignes[2]] = [lignes[2], lignes[1]];
   for (const nom of ['Historique dossiers', 'Prétention', 'Situation actuelle'])
     lignes.push(ligneRecu(nom, formule(node('span', 'En cours', 'en-cours'), ' à définir'), '—', 'recu-off'));
-  const termes = [['Taux ML', wMl, t.ml], ['Taux Pairs', wPairs, pr ? pr.taux : 0], ['Taux Grille', wGrille, g.taux]].filter(x => x[1] > 0);
+  const termes = [['Taux ML', wMl, t.ml], ['Taux Pairs', wPairs, pr ? pr.taux : 0], ['Taux Positionnement', wGrille, g.taux]].filter(x => x[1] > 0);
   const calc = node('div', '', 'recu-calc');
   calc.append(node('p', 'Taux global = ' + termes.map(x => `${pct(x[1])} × ${x[0]}`).join(' + ')));
   const l2 = node('p', '', 'recu-gris');

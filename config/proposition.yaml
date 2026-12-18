@@ -51,10 +51,12 @@ proposition:
   pairs_minimum: 5
 
   # Les poids des trois ancres (ML, Pairs, Grille), selon les pairs retenus. Chaque ligne fait 1.
+  # Le 18/12/2026 : le ML pèse moins (20 %), les deux matrices (pairs et positionnement dans la grille) se partagent le
+  # reste ; des pairs pris au même niveau seulement (moins proches) pèsent moins que des pairs du même poste.
   poids:
-    poste: [0.40, 0.40, 0.20]
-    niveau: [0.50, 0.20, 0.30]
-    sans_pairs: [0.60, 0.00, 0.40]
+    poste: [0.20, 0.40, 0.40]
+    niveau: [0.20, 0.30, 0.50]
+    sans_pairs: [0.20, 0.00, 0.80]
 
   # Le haut de la grille pour S_Grille : Mid (politique de « conformité » : un excellent profil s'arrête
   # au Mid) ou Max (α = 1 mène au Max, comme α = 1 mène au P75 des pairs).
@@ -90,3 +92,5 @@ proposition:
     note_defaut: 3
     plafond: 10               # %, taux global maximum sans promotion
     plafond_promotion: 30     # %, taux global maximum avec promotion
+    # Les taux qui comptent dans le taux global : ml, pairs, grille (le taux Positionnement, compétence × écart au Mid).
+    composantes: [ml, pairs, grille]

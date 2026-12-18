@@ -25,13 +25,14 @@ DEFAUT = {
     "pairs_minimum": 5,
     "pairs_entites": ["Entite_N1", "Entite_N2"],
     "pairs_ordre": ["poste", "niveau"],
-    "poids": {"poste": [0.40, 0.40, 0.20], "niveau": [0.50, 0.20, 0.30], "sans_pairs": [0.60, 0.00, 0.40]},
+    "poids": {"poste": [0.20, 0.40, 0.40], "niveau": [0.20, 0.30, 0.50], "sans_pairs": [0.20, 0.00, 0.80]},
     "grille_haut": "Mid",
     "sml_sans_promotion": "garder",
     "augmentation": {
         "active": True, "seuils": [-30, -20, -10, 10, 20, 30], "seuils_pairs": [10, 25, 75, 90],
         "taux_central": 3.0, "differenciation": 1.3, "deceleration": 1.4, "deceleration_pairs": 1.4,
         "note_centrale": 3, "note_defaut": 3, "plafond": 10.0, "plafond_promotion": 30.0,
+        "composantes": ["ml", "pairs", "grille"],
     },
 }
 # Les noms des colonnes de la matrice d'augmentation, de la plus basse à la plus haute dans la grille.
@@ -96,6 +97,8 @@ def controler(config):
         raise ValueError("proposition.yaml : les taux de augmentation sont positifs.")
     if aug["note_defaut"] not in (1, 2, 3, 4, 5) or aug["note_centrale"] not in (1, 2, 3, 4, 5):
         raise ValueError("proposition.yaml : augmentation.note_centrale et note_defaut vont de 1 à 5.")
+    if not aug["composantes"] or any(c not in ("ml", "pairs", "grille") for c in aug["composantes"]):
+        raise ValueError("proposition.yaml : augmentation.composantes contient ml, pairs et / ou grille.")
 
 
 def calculer_alpha(config, competence, performance):
@@ -212,12 +215,16 @@ def calculer(config, alpha, band, pairs, actuel=None, predit=None, effet=None, p
             rang = sum(v < actuel for v in pairs["salaires"]) / len(pairs["salaires"]) * 100
             p = taux_pairs(config, note, rang)
             p.update({"p10": pairs.get("p10"), "p25": pairs.get("p25"), "p75": pairs.get("p75"), "p90": pairs.get("p90")})
-        if p is None:
-            w_pairs_t = 0.0
-        else:
-            w_pairs_t = w_pairs
-        total = w_ml + w_pairs_t + w_grille
-        poids = [w_ml / total, w_pairs_t / total, w_grille / total] if total else [0.0, 0.0, 1.0]
+        # Seules les composantes retenues comptent ; sans pairs retenus,
+        # leur poids passe aux autres. Les poids restants sont ramenés à 100 %.
+        comp = aug["composantes"]
+        w = [w_ml if "ml" in comp else 0.0, w_pairs if "pairs" in comp and p is not None else 0.0,
+             w_grille if "grille" in comp else 0.0]
+        total = sum(w)
+        if not total:   # aucune composante utilisable (ML seul à 0 % de poids) : la grille, puis le ML
+            w = [0.0, 0.0, 1.0] if "grille" in comp else [1.0, 0.0, 0.0]
+            total = 1.0
+        poids = [x / total for x in w]
         brut = poids[0] * t_ml + poids[1] * (p["taux"] if p else 0.0) + poids[2] * grille["taux"]
         plafond = float(aug["plafond_promotion"] if promotion else aug["plafond"])
         g = min(brut, plafond)
@@ -230,7 +237,7 @@ def calculer(config, alpha, band, pairs, actuel=None, predit=None, effet=None, p
                 "global": round(g, 2), "plafond": plafond, "taux_central": float(aug["taux_central"]),
                 "differenciation": float(aug["differenciation"]), "deceleration": float(aug["deceleration"]),
                 "deceleration_pairs": float(aug["deceleration_pairs"]), "note_centrale": aug["note_centrale"],
-                "effet": round(max(0.0, effet or 0.0))}
+                "effet": round(max(0.0, effet or 0.0)), "composantes": list(comp)}
     return {
         "available": True, "alpha": alpha,
         "ancres": [
