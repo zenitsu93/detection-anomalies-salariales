@@ -51,10 +51,12 @@ proposition:
   pairs_minimum: 5
 
   # Les poids des trois ancres (ML, Pairs, Grille), selon les pairs retenus. Chaque ligne fait 1.
+  # Le 18/12/2026 : le ML pèse moins (20 %), les deux matrices (pairs et positionnement dans la grille) se partagent le
+  # reste ; des pairs pris au même niveau seulement (moins proches) pèsent moins que des pairs du même poste.
   poids:
-    poste: [0.40, 0.40, 0.20]
-    niveau: [0.50, 0.20, 0.30]
-    sans_pairs: [0.60, 0.00, 0.40]
+    poste: [0.20, 0.40, 0.40]
+    niveau: [0.20, 0.30, 0.50]
+    sans_pairs: [0.20, 0.00, 0.80]
 
   # Le haut de la grille pour S_Grille : Mid (politique de « conformité » : un excellent profil s'arrête
   # au Mid) ou Max (α = 1 mène au Max, comme α = 1 mène au P75 des pairs).
@@ -64,3 +66,31 @@ proposition:
   # lui. garder : c'est voulu, on garde son poids. retirer : son poids est réparti entre les pairs et la
   # grille, au prorata de leurs poids.
   sml_sans_promotion: garder
+
+  # La proposition par taux (demandes du 17 et du 18/12/2026). Pour un salarié, on ne mélange plus des montants : on
+  # calcule trois taux, on les pondère avec les poids ci-dessus (ML, Pairs, Grille), et
+  #   salaire proposé = fixe × (1 + taux global), jamais au-dessus du Max de la grille.
+  # - Taux ML     = max(0, Ŷ cible − Ŷ actuel) / fixe (le saut du profil ; 0 si le profil ne change pas le modèle) ;
+  # - Taux Grille = matrice compétence × positionnement dans la grille (fixe / Mid − 1, colonnes à seuils) ;
+  # - Taux Pairs  = matrice compétence × rang parmi les pairs (percentile, colonnes à seuils_pairs).
+  # Les deux matrices suivent la formule de la matrice du N+1 :
+  #   taux = taux_central × differenciation^(note − note_centrale) × deceleration^(−k)
+  # note : la compétence N-1 arrondie (1 à 5, note_defaut si elle manque) ; k : la colonne, 0 en équité, négative
+  # sous l'équité. Avec 3 %, 1,3 et 1,4 on retrouve sa matrice (conforme 8 / 6 / 4 / 3 / 2 / 2 / 1 %).
+  # Sans pairs retenus, leur poids est réparti sur les deux autres. Le taux global est plafonné (plafond sans
+  # promotion, plafond_promotion avec). Historique dossiers, Prétention et Situation actuelle ne comptent pas encore.
+  # active: false revient à l'ancien calcul en montants. Un nouveau collaborateur garde le calcul en montants.
+  augmentation:
+    active: true
+    seuils: [-30, -20, -10, 10, 20, 30]   # % d'écart au Mid : 7 colonnes, équité entre -10 et +10
+    seuils_pairs: [10, 25, 75, 90]        # percentiles parmi les pairs : 5 colonnes, équité entre P25 et P75
+    taux_central: 3           # %, note centrale en équité
+    differenciation: 1.3      # par note au-dessus (ou en dessous) de la note centrale
+    deceleration: 1.4         # matrice grille : par colonne vers le haut
+    deceleration_pairs: 1.4   # matrice pairs : par colonne vers le haut
+    note_centrale: 3
+    note_defaut: 3
+    plafond: 10               # %, taux global maximum sans promotion
+    plafond_promotion: 30     # %, taux global maximum avec promotion
+    # Les taux qui comptent dans le taux global : ml, pairs, grille (le taux Positionnement, compétence × écart au Mid).
+    composantes: [ml, pairs, grille]

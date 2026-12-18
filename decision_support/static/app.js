@@ -730,6 +730,52 @@ function ligneRecu(nom, f, valeur, cls) {
   return div;
 }
 const sous = (lettre, indice) => { const s = document.createElement('span'); s.append(lettre, node('sub', indice)); return s; };
+// La proposition par taux (demandes du 17 et du 18/12/2026, concept A) : trois taux, ML, Grille (matrice compétence ×
+// positionnement dans la grille) et Pairs (matrice compétence × rang parmi les pairs), chacun avec sa formule écrite
+// avec les vrais chiffres ; les trois ancrages à venir restent « En cours » ; puis le taux global pondéré et
+// S_Final = min(Max ; Fixe × (1 + taux global)). Exemple (Mat00015, profil modifié) : note 4, −12,2 % du Mid,
+// 37e percentile -> 0 %, 5,46 %, 3,90 %.
+const pc = v => `${new Intl.NumberFormat('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(v)} %`;
+const puiss = (base, exp) => { const s = document.createElement('span'); s.append(virgule(base, 2), node('sup', String(exp))); return s; };
+function renderTaux(p) {
+  const t = p.taux, g = t.grille, pr = t.pairs, [wMl, wPairs, wGrille] = t.poids;
+  const corps = $('recu-corps');
+  $('recu-pairs').textContent = `Pairs retenus : ${p.pairs.scope}, ${p.pairs.count} personne${p.pairs.count > 1 ? 's' : ''}`
+    + ` · Note de compétence N-1 : ${g.note}${g.note_defaut ? ' (inconnue : note par défaut)' : ''}`;
+  const matrice = (m, dec) => [` → ${virgule(t.taux_central, 2)} % × `, puiss(t.differenciation, `(${m.note}−${t.note_centrale})`), ' × ', puiss(dec, -m.k)];
+  const lignes = [];
+  const ml = p.ancres[0];
+  lignes.push(ligneRecu('Taux ML', ml.y_cible != null && ml.y_actuel != null
+    ? formule('max(0, Ŷ', node('sub', 'cible'), ' − Ŷ', node('sub', 'actuel'), ') / Fixe = ',
+        [`max(0, ${mad(ml.y_cible)} − ${mad(ml.y_actuel)}) / ${mad(p.actuel)}`])
+    : formule('max(0, Ŷ', node('sub', 'cible'), ' − Ŷ', node('sub', 'actuel'), ') / Fixe = ', [`${mad(t.effet)} / ${mad(p.actuel)}`]), pc(t.ml)));
+  if (!t.composantes.includes('grille'))
+    lignes.push(ligneRecu('Taux Positionnement', formule(node('span', 'En cours', 'en-cours'), ' pas pris en compte'), '—', 'recu-off'));
+  else lignes.push(ligneRecu('Taux Positionnement', formule('compétence × positionnement : Fixe / Mid − 1 = ', [`${mad(p.actuel)} / ${mad(g.mid)} − 1 = ${signe(g.positionnement)} %`],
+    `, colonne « ${g.colonne} »`, ...matrice(g, t.deceleration)), pc(g.taux)));
+  lignes.push(pr ? ligneRecu('Taux Pairs', formule('compétence × rang parmi les pairs = ', [`${pr.rang}e percentile`],
+      ` (P25 = ${mad(pr.p25)} · P75 = ${mad(pr.p75)}), colonne « ${pr.colonne} »`, ...matrice(pr, t.deceleration_pairs)), pc(pr.taux))
+    : ligneRecu('Taux Pairs', formule(p.ancres[1].detail), '—', 'recu-off'));
+  // La grille hors du calcul se range avec les lignes « En cours », après les pairs.
+  if (!t.composantes.includes('grille')) [lignes[1], lignes[2]] = [lignes[2], lignes[1]];
+  for (const nom of ['Historique dossiers', 'Prétention', 'Situation actuelle'])
+    lignes.push(ligneRecu(nom, formule(node('span', 'En cours', 'en-cours'), ' à définir'), '—', 'recu-off'));
+  const termes = [['Taux ML', wMl, t.ml], ['Taux Pairs', wPairs, pr ? pr.taux : 0], ['Taux Positionnement', wGrille, g.taux]].filter(x => x[1] > 0);
+  const calc = node('div', '', 'recu-calc');
+  calc.append(node('p', 'Taux global = ' + termes.map(x => `${pct(x[1])} × ${x[0]}`).join(' + ')));
+  const l2 = node('p', '', 'recu-gris');
+  l2.append(node('span', '= ' + termes.map(x => `${virgule(x[1], 2)} × ${pc(x[2])}`).join(' + ')
+    + ' = ' + termes.map(x => pc(x[1] * x[2])).join(' + ')), node('b', '= ' + pc(t.global_brut)));
+  calc.append(l2);
+  if (t.global < t.global_brut) calc.append(node('p', `Plafonné à ${pc(t.plafond)}.`, 'recu-bornage'));
+  const l4 = node('p', '', 'recu-total'), gauche = node('span', '');
+  gauche.append(sous('S', 'Final'), ` = min(Max de la grille ; Fixe × (1 + Taux global)) = min(${mad(p.max)} ; ${mad(p.actuel)} × ${virgule(1 + t.global / 100, 4)})`);
+  l4.append(gauche, node('span', '= ' + mad(p.final)));
+  calc.append(l4);
+  if (p.bornage && !p.bornage.startsWith('taux plafonné')) calc.append(node('p', `Bornage : ${p.bornage}.`, 'recu-bornage' + (p.hors_grille ? ' hors-grille' : '')));
+  $('recu-resume').replaceChildren(sous('S', 'Final'), ` = ${mad(p.final)}`);
+  corps.replaceChildren(node('p', 'Taux', 'recu-sec'), ...lignes, node('p', 'Calcul', 'recu-sec'), calc);
+}
 function renderProposition(p) {
   const corps = $('recu-corps');
   if (!p || !p.available) {
@@ -738,6 +784,7 @@ function renderProposition(p) {
     corps.replaceChildren(node('p', p ? p.reason : 'Pas de proposition pour ce profil.', 'predicted-note'));
     return;
   }
+  if (p.taux) return renderTaux(p);
   const a = p.alpha, [ml, pairs, grille] = p.ancres;
   $('recu-pairs').textContent = `Pairs retenus : ${p.pairs.scope}, ${p.pairs.count} personne${p.pairs.count > 1 ? 's' : ''}`;
   const lignes = [];
@@ -808,6 +855,7 @@ let propose = null;
 const finalDe = p => p && p.available ? p.final : null;
 // La phrase sous le salaire proposé : l'écart avec le salaire actuel, et le bornage s'il a joué.
 const noteProposee = p => [p.augmentation != null ? `${signeMad(p.augmentation)} MAD (${signe(p.augmentation_pct)} %) par rapport au salaire actuel.` : '',
+  p.taux ? `Taux global : ${virgule(p.taux.global, 2)} %.` : '',
   p.bornage ? `Bornage : ${p.bornage}.` : ''].filter(Boolean).join(' ');
 
 // ---------- Le résultat ----------

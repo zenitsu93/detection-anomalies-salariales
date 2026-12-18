@@ -353,7 +353,7 @@ footer { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); 
 .sim.nouveau .verdict.recu { grid-column: 2; grid-row: 1; border-right: 0; border-bottom: 1px solid var(--line-soft); }
 .sim.nouveau:has(.recu:not([hidden])) .ruler-card { grid-row: 2; }
 .recu-sec { margin-top: 6px; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; white-space: nowrap; }
-.recu-ligne { display: grid; grid-template-columns: 128px minmax(0, 1fr) auto; gap: 10px; align-items: baseline;
+.recu-ligne { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 10px; align-items: baseline;
   padding: min(4px + var(--gain) * .01, 8px) 0; border-top: 1px solid var(--line-soft); }
 .recu-n { font-weight: 600; white-space: nowrap; }
 .recu-f { color: var(--muted); font-size: 12px; line-height: 1.35; }
